@@ -13,8 +13,8 @@ Archiive is not affiliated with Internet Archive.
 - Look at pictures. Big JPEGs are shrunk while they load.
 - Read books page by page when the item allows it.
 - Save files to your SD card, in any folder you pick.
-- Keep favorites and a history list, and list your public favorites from your Internet Archive account.
-- Sign in with your Internet Archive S3 keys to read and post reviews, and to upload files.
+- Keep favorites and a history list. Signed in, your public favorites from Internet Archive show up in the same list.
+- Sign in with your Internet Archive S3 keys to read and post reviews, upload files, and edit the title and description of your own items.
 - Open the Wayback Machine for a site by scanning a QR code with your phone.
 - Light and dark themes, and an adjustable screen fit for 4:3 TVs.
 
@@ -28,20 +28,21 @@ Video above 480p is not played. The Wii cannot decode it smoothly.
 
 ## Privacy
 
-Favorites, history and your sign-in keys stay on your SD card, in `apps/archiive`. Archiive only talks to Internet Archive. It has no server of its own and sends nothing anywhere else. HTTPS certificates are always checked.
+Favorites, history, your sign-in keys and your profile name stay on your SD card, in `apps/archiive`. Archiive only talks to Internet Archive. It has no server of its own and sends nothing anywhere else. HTTPS certificates are always checked.
 
 ## Install
 
 1. Download the zip from the Releases page and copy the `apps/archiive` folder to the `apps` folder on your SD card.
 2. Start Archiive from the Homebrew Channel.
+3. To see your account favorites, open Account, sign in, and type your profile name (the part after `@` in your archive.org profile address).
 
 You need a Wii on a working Wi-Fi connection and an SD card. Files over 4 GB cannot be saved to a FAT32 card.
 
 ## Testing
 
-Tested on a real Wii with a 4:3 CRT, and in Dolphin: browsing, search, downloads, thumbnails, audio and video playback (MP4, MP3), and the screen fit setting.
+Tested on a real Wii with a 4:3 CRT, and in Dolphin: browsing, search, downloads, thumbnails, audio and video playback (MP4, MP3), the screen fit setting, account favorites, and editing items.
 
-Not tested yet: listing account favorites and editing items with a real Internet Archive account. I have also not checked vWii or 16:9 screens, so those may have problems.
+Not tested: vWii (Wii U). It may have problems.
 
 If something breaks, `log.txt` in the app folder is rewritten on every start. Attach it to the bug report.
 
