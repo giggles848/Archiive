@@ -16,6 +16,7 @@ Archiive is not affiliated with Internet Archive.
 - Keep favorites and a history list. Signed in, your public favorites from Internet Archive show up in the same list.
 - Sign in with your Internet Archive S3 keys to read and post reviews, upload files, and edit the title and description of your own items.
 - Open the Wayback Machine for a site by scanning a QR code with your phone.
+- Type with a USB keyboard if you have one plugged in (see below).
 - Light and dark themes, and an adjustable screen fit for 4:3 TVs.
 
 ## What it does not do
@@ -25,6 +26,18 @@ Archiive does not try to get around borrowing or any other lock. Items that Inte
 Websites do not open on the Wii. Archiive shows a QR code for those too.
 
 Video above 480p is not played. The Wii cannot decode it smoothly.
+
+## USB keyboard
+
+Plug a USB keyboard into the Wii before you start Archiive. When it is found, a short message says so. Typing goes into any text box, and a few keys work anywhere:
+
+- In a text box, Enter finishes and Esc cancels. Everywhere else, Esc or Backspace goes back.
+- `/` opens search from the home, category, results and item screens.
+- Arrow keys move the highlight from one button or list row to the next, and Enter picks it, so you can get around with the keyboard alone. The hand pointer hides until you move the Wii Remote again. In the players, the picture viewer and the screen fit page, the arrows work as the D-pad instead (seek, volume, pan).
+- Page Up and Page Down turn pages.
+- Space pauses and resumes audio and video.
+
+The Wii Remote works the same as before, with or without a keyboard.
 
 ## Privacy
 
@@ -42,7 +55,7 @@ You need a Wii on a working Wi-Fi connection and an SD card. Files over 4 GB can
 
 Tested on a real Wii and in Dolphin: browsing, search, downloads, thumbnails, audio and video playback, the screen fit setting, account favorites, and editing items.
 
-Not tested: vWii (Wii U). It may have problems.
+Not tested: vWii (Wii U), which may have problems. USB keyboard support is new in 0.2 and has not been tried on hardware yet. Some keyboards and USB hubs may not work with the Wii.
 
 If something breaks, `log.txt` in the app folder is rewritten on every start. Attach it to the bug report.
 

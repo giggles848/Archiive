@@ -23,7 +23,7 @@ CFLAGS		=	-g -O2 -Wall $(MACHDEP) $(INCLUDE) $(EXTRA)
 CXXFLAGS	=	$(CFLAGS)
 LDFLAGS		=	-g $(MACHDEP) -Wl,-Map,$(notdir $@).map
 
-LIBS		:=	-lgrrlib -lpngu -lfreetype -lpng -ljpeg -lz -lbz2 -lbrotlidec -lbrotlicommon -lmbedtls -lmbedx509 -lmbedcrypto -lavformat -lavcodec -lavutil -ljansson -ltheoradec -lvorbisidec -logg -lfat -lwiiuse -lbte -logc -lm
+LIBS		:=	-lgrrlib -lpngu -lfreetype -lpng -ljpeg -lz -lbz2 -lbrotlidec -lbrotlicommon -lmbedtls -lmbedx509 -lmbedcrypto -lavformat -lavcodec -lavutil -ljansson -ltheoradec -lvorbisidec -logg -lfat -lwiiuse -lbte -lwiikeyboard -logc -lm
 # Folder of the GRRLIB source tree that holds grrlib.h. Override with: make GRRLIB=/path/to/GRRLIB/GRRLIB
 GRRLIB		?=	$(CURDIR)/../GRRLIB/GRRLIB
 LIBDIRS		:=	$(CURDIR)/libs/mbedtls $(CURDIR)/libs/ffmpeg $(PORTLIBS) $(GRRLIB)

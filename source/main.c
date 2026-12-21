@@ -1,5 +1,5 @@
 #define _GNU_SOURCE 1
-/* Archiive 0.1: browse Internet Archive on a Wii. Not affiliated with Internet Archive. */
+/* Archiive 0.2: browse Internet Archive on a Wii. Not affiliated with Internet Archive. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -27,6 +27,7 @@
 #include "qrcodegen.h"
 #include <dirent.h>
 #include <ctype.h>
+#include <wiikeyboard/keyboard.h>
 
 #define RGB(r, g, b) RGBA(r, g, b, 255)
 /* Colors follow the Light/Dark setting. WHITE means "main text color": white in dark mode, near black in light mode. */
@@ -259,7 +260,16 @@ static bool pvalid = false;
 static u32 pressed = 0, held = 0;
 static bool clickA = false;
 
-static bool hit(float x, float y, float w, float h) { return pvalid && px >= x && px < x + w && py >= y && py < y + h; }
+/* Every widget that tests the pointer is remembered for one frame, so the arrow keys can jump the pointer to the next widget. */
+typedef struct { float x, y, w, h; } Rect;
+static Rect reg[2][160]; static int reg_n[2], reg_base[2], reg_cur;
+static bool kbd_nav_on; static float nav_ir_x, nav_ir_y, last_ir_x, last_ir_y; static bool last_ir_ok;
+static bool hit(float x, float y, float w, float h)
+{
+    Rect *r = reg[reg_cur]; int n = reg_n[reg_cur];
+    if (w < 700 || h < 300) { if (!(n && r[n - 1].x == x && r[n - 1].y == y && r[n - 1].w == w && r[n - 1].h == h) && n < 160) { r[n].x = x; r[n].y = y; r[n].w = w; r[n].h = h; reg_n[reg_cur] = n + 1; } }
+    return pvalid && px >= x && px < x + w && py >= y && py < y + h;
+}
 static int sfx_kind = -1;                  /* sound chosen this frame; played once at the end of the frame */
 static bool sfx_explicit = false;
 static void sfx_note(int kind) { sfx_kind = kind; sfx_explicit = true; }
@@ -270,18 +280,46 @@ static bool click(float x, float y, float w, float h)
     return true;
 }
 
+/* USB keyboard (libwiikeyboard). Arrow keys act like the D-pad and typed characters go to the text screen; Esc, Page Up/Down, Space and / are handled in kbd_apply. */
+static bool kbd_on, kbd_seen, kbd_new; static u16 kq[24]; static int kq_n; static u32 kbd_press, kbd_hold; static u8 arrow_code[4];
+static const u32 ARROW_BTN[4] = { WPAD_BUTTON_UP, WPAD_BUTTON_DOWN, WPAD_BUTTON_LEFT, WPAD_BUTTON_RIGHT };
+static const u16 ARROW_SYM[4] = { KS_Up, KS_Down, KS_Left, KS_Right };
+static void kbd_poll(void)
+{
+    kbd_press = 0; kq_n = 0;
+    if (!kbd_on) return;
+    keyboard_event ke;
+    for (int n = 0; n < 32 && KEYBOARD_GetEvent(&ke); n++) {
+        if (ke.type == KEYBOARD_CONNECTED) { kbd_seen = true; kbd_new = true; continue; }
+        if (ke.type == KEYBOARD_DISCONNECTED) { kbd_hold = 0; continue; }
+        bool dn = ke.type == KEYBOARD_PRESSED;
+        for (int i = 0; i < 4; i++) {
+            if (dn && ke.symbol == ARROW_SYM[i]) { arrow_code[i] = ke.keycode; kbd_hold |= ARROW_BTN[i]; kbd_press |= ARROW_BTN[i]; }
+            else if (!dn && (kbd_hold & ARROW_BTN[i]) && ke.keycode == arrow_code[i]) kbd_hold &= ~ARROW_BTN[i];
+        }
+        if (!dn || !ke.symbol || (ke.modifiers & (MOD_CONTROL_L | MOD_CONTROL_R)) || kq_n >= (int)(sizeof kq / sizeof kq[0])) continue;
+        kq[kq_n++] = ke.symbol;
+    }
+}
+
 static void read_input(void)
 {
+    reg_cur ^= 1; reg_n[reg_cur] = 0; reg_base[reg_cur] = 0;
     WPAD_ScanPads();
     pressed = WPAD_ButtonsDown(0);
     held = WPAD_ButtonsHeld(0);
+    kbd_poll();
     clickA = (pressed & WPAD_BUTTON_A) != 0;
     ir_t ir;
     WPAD_IR(0, &ir);
+    last_ir_ok = ir.valid; if (ir.valid) { last_ir_x = ir.x; last_ir_y = ir.y; }
     if (ir.valid) {
         float l = -mx, r = W + mx, t = -my, b = 480 + my;
+        if (kbd_nav_on && fabsf(ir.x - nav_ir_x) + fabsf(ir.y - nav_ir_y) > 24) kbd_nav_on = false;   /* the Wii Remote moved, so it takes the pointer back */
+        if (!kbd_nav_on) {
         px = l + ir.x / 640.0f * (r - l) - OFX;
         py = t + ir.y / 480.0f * (b - t);
+        }
         float a = ir.angle; if (a > 180) a -= 360; if (a < -180) a += 360;          /* the angle is jittery, so ease toward it */
         float d = a - pang; if (d > 180) d -= 360; if (d < -180) d += 360;
         pang += d * 0.3f; if (pang > 90) pang = 90; if (pang < -90) pang = -90;
@@ -289,6 +327,7 @@ static void read_input(void)
     } else {
         pang *= 0.8f;
         /* no pointer: D-pad drives a virtual one */
+        if (held & (WPAD_BUTTON_LEFT | WPAD_BUTTON_RIGHT | WPAD_BUTTON_UP | WPAD_BUTTON_DOWN)) kbd_nav_on = false;
         if (held & WPAD_BUTTON_LEFT)  px -= 6;
         if (held & WPAD_BUTTON_RIGHT) px += 6;
         if (held & WPAD_BUTTON_UP)    py -= 6;
@@ -962,11 +1001,66 @@ static void tail_fit(char *out, size_t n, int f, int sz, const char *s, float ma
 {
     snprintf(out, n, "%s", s); while (out[0] && tw(f, sz, out) > maxw) memmove(out, out + 1, strlen(out));
 }
+static bool kbd_char_ok(int ctx, char c)             /* what a USB keyboard may type into each box */
+{
+    if (isalnum((unsigned char)c) || c == '-' || c == '_' || c == '.') return true;
+    if (ctx == K_ACCESS || ctx == K_SECRET || ctx == K_EDID || ctx == K_UPID || ctx == K_PROFILE) return false;
+    if (ctx == K_WAY) return c == '/' || c == ':';
+    return true;                                      /* search, titles, descriptions, reviews, folder names: any printable ASCII */
+}
+static int arrow_t[4];
+static void kbd_nav(int dir)                          /* 0 up, 1 down, 2 left, 3 right: jump the pointer to the nearest widget that way */
+{
+    int cur = reg_cur ^ 1, n = reg_n[cur], base = menu_open ? reg_base[cur] : 0;
+    float ox = px, oy = py, area = 1e9f;
+    for (int i = base; i < n; i++) { Rect *r = &reg[cur][i]; if (px >= r->x && px < r->x + r->w && py >= r->y && py < r->y + r->h && r->w * r->h < area) { area = r->w * r->h; ox = r->x + r->w / 2; oy = r->y + r->h / 2; } }
+    int bi = -1; float bs = 1e9f;
+    for (int i = base; i < n; i++) {
+        Rect *r = &reg[cur][i]; float cx = r->x + r->w / 2, cy = r->y + r->h / 2;
+        if (ox >= r->x && ox < r->x + r->w && oy >= r->y && oy < r->y + r->h) continue;          /* the widget we are on, or one around it */
+        float along = dir == 0 ? oy - cy : dir == 1 ? cy - oy : dir == 2 ? ox - cx : cx - ox;
+        float across = dir < 2 ? fmaxf(0, fmaxf(r->x - ox, ox - (r->x + r->w))) : fmaxf(0, fmaxf(r->y - oy, oy - (r->y + r->h)));    /* how far the target sits off to the side of where we are */
+        if (along < 2) continue;
+        float sc = along + 2.5f * across; if (sc < bs) { bs = sc; bi = i; }
+    }
+    if (bi < 0) return;
+    Rect *r = &reg[cur][bi]; px = r->x + r->w / 2; py = r->y + r->h / 2; pvalid = true;
+    kbd_nav_on = true; nav_ir_x = last_ir_ok ? last_ir_x : -9999; nav_ir_y = last_ir_ok ? last_ir_y : -9999;
+    sfx_note(SFX_SELECT);
+}
+static void kbd_apply(void)                           /* keys that act like Wii Remote buttons */
+{
+    if (kbd_new) { kbd_new = false; say("Keyboard connected"); }
+    bool dpad_screen = (scr == S_PLAYER || scr == S_VIDEO || scr == S_IMAGE || scr == S_FIT) && !menu_open;
+    if (dpad_screen) { pressed |= kbd_press; held |= kbd_hold; }                     /* seek, volume, pan: arrows are the D-pad here */
+    else for (int i = 0; i < 4; i++) {
+        if (kbd_hold & ARROW_BTN[i]) { arrow_t[i]++; if ((kbd_press & ARROW_BTN[i]) || (arrow_t[i] > 18 && (arrow_t[i] - 18) % 5 == 0)) kbd_nav(i); }
+        else arrow_t[i] = 0;
+    }
+    for (int i = 0; i < kq_n; i++) {
+        u16 c = kq[i];
+        if (c == KS_Escape) pressed |= WPAD_BUTTON_B;
+        else if (scr == S_KEYB) continue;             /* typing is read in s_keyb */
+        else if (c == KS_BackSpace) pressed |= WPAD_BUTTON_B;
+        else if (c == KS_Return || c == KS_KP_Enter) { pressed |= WPAD_BUTTON_A; clickA = true; }      /* click where the pointer is */
+        else if (c == KS_Prior) pressed |= WPAD_BUTTON_MINUS;
+        else if (c == KS_Next) pressed |= WPAD_BUTTON_PLUS;
+        else if (c == ' ' && (scr == S_PLAYER || scr == S_VIDEO)) pressed |= WPAD_BUTTON_A;
+        else if (c == '/' && !menu_open && (scr == S_HOME || scr == S_RESULTS || scr == S_CATS || scr == S_MORE || scr == S_ITEM)) {
+            kb_open(K_SEARCH, "Search", "Type what you want to find, then pick what to look in", query, 40, false, false, scr); sfx_note(SFX_PAGE); kq_n = 0; return; }
+    }
+}
 static const char *KR[5] = { "1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm", "-_.'!?@:" };
 static void s_keyb(void)
 {
     bool bk = false; topbar(kb_head, kb_ctx == K_SEARCH ? I_SEARCH : kb_ctx == K_WAY ? I_BROWSER : kb_ctx == K_NEWDIR ? I_FOLDER : I_KEY, NULL, &bk);
     if (bk || (pressed & WPAD_BUTTON_B)) { scr = kb_back; sfx_note(SFX_BACK); return; }
+    for (int i = 0; i < kq_n; i++) {                /* typing on a USB keyboard */
+        u16 c = kq[i]; size_t l = strlen(kb_buf);
+        if (c == KS_BackSpace) { if (l) kb_buf[l - 1] = 0; }
+        else if (c == KS_Return || c == KS_KP_Enter) { if ((kb_ctx == K_SEARCH || kb_ctx == K_WAY) && !kb_buf[0]) say("Type something first"); else { kb_finish(); return; } }
+        else if (c >= 32 && c < 127 && kbd_char_ok(kb_ctx, (char)c) && (int)l < kb_max) { kb_buf[l] = (char)c; kb_buf[l + 1] = 0; }
+    }
     text(F_SEMI, 12, kb_label, LM, 80, MUTED, "lm");
     float fh = kb_multi ? 74 : 36, fy = 90;
     rrect_o(LM, fy, CWD, fh, 8, 2, WHITE, PANEL);
@@ -1005,7 +1099,7 @@ static void s_keyb(void)
     if (btn(RM - ow, y, ow, kh, okl, kb_ctx == K_SEARCH ? I_SEARCH : I_OK, true) || (pressed & WPAD_BUTTON_PLUS)) {
         if ((kb_ctx == K_SEARCH || kb_ctx == K_WAY) && !kb_buf[0]) say("Type something first"); else kb_finish();
     }
-    hint("A Type   - Delete   + Done   B Cancel");
+    hint(kbd_seen ? "Type on the keyboard   Enter Done   Esc Cancel" : "A Type   - Delete   + Done   B Cancel");
 }
 
 /* ------------------------------------------------------------------ error + title + home */
@@ -1674,7 +1768,7 @@ static void s_fit(void)
 }
 static void s_settings(void)
 {
-    bool bk = false; topbar("Settings", I_GEAR, "Archiive 0.1", &bk);
+    bool bk = false; topbar("Settings", I_GEAR, "Archiive 0.2", &bk);
     if (bk || (pressed & WPAD_BUTTON_B)) { scr = S_HOME; sfx_note(SFX_BACK); return; }
     float y = 74;
     rrect(LM, y, CWD, 52, 8, PANEL); icon_c(I_SPK, LM + 30, y + 26, 22, WHITE); text(F_BOLD, 15, "Volume", LM + 56, y + 26, WHITE, "lm");
@@ -1854,6 +1948,7 @@ int main(int argc, char **argv)
     if (sd) { mkdirs(ROOT "/cache"); clear_cache(); FILE *lf = fopen(ROOT "/log.txt", "w"); if (lf) { fputs("archiive log\n", lf); fclose(lf); log_on = true; } }
     sfx_init(); sfx_enable(set_clicks);           /* audio is up before the Wii Remote */
     bg_music();                                    /* Cipher starts right away, before the rest of the app loads */
+    kbd_on = KEYBOARD_Init(NULL) == 0;
     WPAD_Init(); SYS_SetPowerCallback(on_power); SYS_SetResetCallback(on_reset); WPAD_SetPowerButtonCallback(on_wpad_power);
     WPAD_SetDataFormat(WPAD_CHAN_0, WPAD_FMT_BTNS_ACC_IR); WPAD_SetVRes(WPAD_CHAN_0, 640, 480);
     if (CONF_GetAspectRatio() == CONF_ASPECT_16_9) { W = 854; LM = 43; RM = 811; CX = 427; }
@@ -1879,7 +1974,7 @@ int main(int argc, char **argv)
     IC[I_WAVE] = ld(ph_waveform_png); IC[I_TVS] = ld(ph_television_simple_png); IC[I_CAMERA] = ld(ph_camera_png); IC[I_BOOKS] = ld(ph_books_png); IC[I_RADIO] = ld(ph_radio_png); IC[I_VINYL] = ld(ph_vinyl_record_png); IC[I_CASSETTE] = ld(ph_cassette_tape_png); IC[I_MICST] = ld(ph_microphone_stage_png); IC[I_HEAD] = ld(ph_headphones_png); IC[I_FEATHER] = ld(ph_feather_png); IC[I_NEWS] = ld(ph_newspaper_png); IC[I_CHALK] = ld(ph_chalkboard_teacher_png); IC[I_TRANS] = ld(ph_translate_png); IC[I_CHURCH] = ld(ph_church_png); IC[I_FIRE] = ld(ph_fire_png); IC[I_ALL] = ld(ph_squares_four_png); IC[I_SLATE] = ld(ph_film_slate_png); IC[I_REEL] = ld(ph_film_reel_png); IC[I_SMILEY] = ld(ph_smiley_png); IC[I_GRAD] = ld(ph_graduation_cap_png); IC[I_BALL] = ld(ph_basketball_png); IC[I_PALETTE] = ld(ph_palette_png); IC[I_GAME] = ld(ph_game_controller_png); IC[I_ROCKET] = ld(ph_rocket_png); IC[I_APERT] = ld(ph_aperture_png); IC[I_FLAG] = ld(ph_flag_png); IC[I_BKMARK] = ld(ph_book_bookmark_png); IC[I_BANK] = ld(ph_bank_png); IC[I_NEWSCL] = ld(ph_newspaper_clipping_png); IC[I_WRENCH] = ld(ph_wrench_png); IC[I_GLOBE] = ld(ph_globe_hemisphere_west_png); IC[I_LEAF] = ld(ph_leaf_png); IC[I_ARTICLE] = ld(ph_article_png); IC[I_SUN] = ld(ph_sun_png); IC[I_MOON] = ld(ph_moon_png);
     LOG("start sd=%d", sd);
     while (running) {
-        read_input();
+        read_input(); kbd_apply();
         if (ntc > MAXT - 40) tcache_purge();
         if (pressed & WPAD_BUTTON_HOME) { if (menu_open && !exit_confirm) menu_open = false; else { menu_open = true; exit_confirm = false; } }
         apply_theme();
@@ -1894,13 +1989,13 @@ int main(int argc, char **argv)
         case S_RWRITE: s_rwrite(); break; case S_DOWNLOADS: s_downloads(); break; case S_SETTINGS: s_settings(); break; case S_ACCOUNT: s_account(); break;
         case S_EDIT: s_edit(); break; case S_CATS: s_cats(); break; case S_MORE: s_more(); break; case S_WAYBACK: s_wayback(); break; case S_FOLDER: s_folder(); break; case S_FIT: s_fit(); break; case S_UPPICK: s_uppick(); break; case S_UPFORM: s_upform(); break; case S_CONFIRM: s_confirm(); break; case S_DONE: s_done(); break; case S_ERROR: s_error(); break;
         }
-        if (modal) { clickA = saveA; pressed = saveP & ~WPAD_BUTTON_HOME; overlay(); if ((pressed & WPAD_BUTTON_B)) { if (exit_confirm) exit_confirm = false; else menu_open = false; } }
+        if (modal) { reg_base[reg_cur] = reg_n[reg_cur]; clickA = saveA; pressed = saveP & ~WPAD_BUTTON_HOME; overlay(); if ((pressed & WPAD_BUTTON_B)) { if (exit_confirm) exit_confirm = false; else menu_open = false; } }
         if (sfx_kind >= 0 && set_clicks) sfx_play(sfx_kind);
         sfx_kind = -1; sfx_explicit = false;
         if (toast_t > 0) { toast_t--; float w = tw(F_SEMI, 15, toast) + 36; rrect(CX - w / 2, 392, w, 32, 16, WHITE); text(F_SEMI, 15, toast, CX, 408, BGC, "mm"); }
         if (app_t < 30) screen_fill(RGBA(0, 0, 0, 255 - app_t * 255 / 30));
         app_t++;
-        if (T_cursor) {   /* hand: the fingertip (15,4 in the picture) is the hot spot and the hand turns around it, like the Wii Menu pointer */
+        if (T_cursor && !kbd_nav_on) {   /* hand (hidden while the keyboard picks what is highlighted): the fingertip (15,4 in the picture) is the hot spot and the hand turns around it, like the Wii Menu pointer */
             float th = pang * 3.14159265f / 180.0f, cs = cosf(th), sn = sinf(th);
             float tx = floorf(X(px)), ty = floorf(py);
             float cx = tx + 9 * cs - 26 * sn, cy = ty + 9 * sn + 26 * cs;     /* picture center (24,30) is (9,26) from the tip */
@@ -1909,6 +2004,7 @@ int main(int argc, char **argv)
         GRRLIB_Render();
     }
     net_cancel = 1; audio_music_stop(); if (vid) video_close(vid);
+    if (kbd_on) KEYBOARD_Deinit();
     GRRLIB_Exit();
     SYS_ResetSystem(exit_kind ? SYS_POWEROFF : SYS_RETURNTOMENU, 0, 0);
     return 0;

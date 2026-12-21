@@ -33,6 +33,11 @@ libogc by Michael Wiedenbauer and Dave Murphy (zlib-style license),
   from RTEMS (BSD 2-clause license, copyright On-Line Applications Research
   Corporation and Eric Valette).
 
+libwiikeyboard, part of libogc, by Guillaume Davy, Brian Johnson and dhewg
+  (zlib-style license). Reads the USB keyboard. Its key symbol table comes
+  from NetBSD (copyright The NetBSD Foundation, BSD license). Both license
+  texts are in licenses/libwiikeyboard.txt.
+
 GRRLIB (MIT), https://github.com/GRRLIB/GRRLIB
   2D graphics on top of the Wii's GX, with its PNGU PNG wrapper.
 
@@ -62,4 +67,4 @@ Archivo and Libre Caslon Text fonts (SIL Open Font License 1.1),
   copyright The Archivo Project Authors and The Libre Caslon Text Project
   Authors.
 
-License texts for FFmpeg, Mbed TLS and the cursor pack are in the licenses folder of the source repository.
+License texts for FFmpeg, Mbed TLS, libwiikeyboard and the cursor pack are in the licenses folder of the source repository.
