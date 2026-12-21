@@ -183,6 +183,13 @@ static void sess_save(mbedtls_ssl_context *ssl, const char *host)
     sess_unlock();
 }
 
+static void sess_clear(void)             /* forget saved TLS sessions, for example after a connection went bad */
+{
+    sess_lock();
+    for (int i = 0; i < SESS_N; i++) if (sess[i].used) { mbedtls_ssl_session_free(&sess[i].s); sess[i].used = false; }
+    sess_unlock();
+}
+
 static int conn_open(Conn *c, const char *host, int port, bool tls, char *err, size_t errlen)
 {
     memset(c, 0, sizeof *c); c->fd = -1; c->tls = tls;
@@ -247,10 +254,27 @@ static void host_of(const char *url, char *h, size_t n) { bool t; int p; char pa
 
 static int http_do_inner(HttpReq *q);
 static mutex_t net_mx; static bool net_mx_ok;
+static bool open_failed;              /* the last attempt failed while connecting, before anything was sent */
+static void net_reset(void)           /* after a long idle time the Wii's network stack or an old TLS session can be dead: start both fresh */
+{
+    sess_clear(); net_deinit();
+    s32 r; int tries = 0;
+    do { r = net_init(); if (r == -11) usleep(100000); } while (r == -11 && ++tries < 100);
+}
 int http_do(HttpReq *q)     /* one transfer at a time: the picture thread and the job thread share one TLS setup */
 {
     if (!net_mx_ok) { LWP_MutexInit(&net_mx, true); net_mx_ok = true; }
-    LWP_MutexLock(net_mx); int r = http_do_inner(q); LWP_MutexUnlock(net_mx); return r;
+    LWP_MutexLock(net_mx);
+    open_failed = false;
+    int r = http_do_inner(q);
+    if (r == -102 || r == -103 || r == -104) {
+        bool plain_get = !q->method || !strcmp(q->method, "GET");
+        bool cert = q->err && (!strncmp(q->err, "Certificate", 11) || !strncmp(q->err, "The Wii clock", 13));
+        if (!cert && !net_cancel && (open_failed || (plain_get && q->status == 0))) {     /* nothing reached the server, so trying again is safe */
+            net_reset(); open_failed = false; r = http_do_inner(q);
+        }
+    }
+    LWP_MutexUnlock(net_mx); return r;
 }
 static int http_do_inner(HttpReq *q)
 {
@@ -270,7 +294,7 @@ static int http_do_inner(HttpReq *q)
         }
         Conn *c = calloc(1, sizeof *c); if (!c) { if (bf) fclose(bf); snprintf(err, errlen, "Out of memory"); return -601; }
         int rc = conn_open(c, host, port, tls, err, errlen);
-        if (rc) { free(c); if (bf) fclose(bf); return rc; }
+        if (rc) { open_failed = true; free(c); if (bf) fclose(bf); return rc; }
         char req[2600];
         int rl = snprintf(req, sizeof req, "%s %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: Archiive/0.3 (Nintendo Wii homebrew)\r\nAccept: */*\r\nAccept-Encoding: identity\r\nConnection: close\r\n",
                           q->method ? q->method : "GET", path, host);

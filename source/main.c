@@ -884,6 +884,7 @@ static void *th_thread(void *a)
         int pick = -1; LWP_MutexLock(th_mx); for (int i = 0; i <= MAX_RES; i++) if (thm[i].st == 1) { pick = i; thm[i].st = 5; break; } LWP_MutexUnlock(th_mx);
         if (pick < 0) { usleep(20000); continue; }
         if (scr == S_VIDEO || scr == S_PLAYER) { thm[pick].st = 1; usleep(60000); continue; }
+        if (job_state == 1) { thm[pick].st = 1; usleep(100000); continue; }      /* a search or download is running: let it have the connection first */
         int gen = th_gen; char id[100], eid[300], url[420];
         snprintf(id, sizeof id, "%s", pick == MAX_RES ? it.id : res[pick].id); if (!id[0]) { thm[pick].st = 4; continue; }
         url_encode(id, eid, sizeof eid); snprintf(url, sizeof url, "https://archive.org/services/img/%s", eid);
