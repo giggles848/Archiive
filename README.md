@@ -55,7 +55,7 @@ You need a Wii on a working Wi-Fi connection and an SD card. Files over 4 GB can
 
 Tested on a real Wii and in Dolphin: browsing, search, downloads, thumbnails, audio and video playback, the screen fit setting, account favorites, and editing items.
 
-Not tested: vWii (Wii U), which may have problems. USB keyboard support is new in 0.2 and has not been tried on hardware yet. Some keyboards and USB hubs may not work with the Wii.
+Not tested: vWii (Wii U), which may have problems.
 
 If something breaks, `log.txt` in the app folder is rewritten on every start. Attach it to the bug report.
 
