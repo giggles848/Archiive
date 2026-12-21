@@ -1,0 +1,17 @@
+Keyboard Soundpack #1 (Typing and Single Keystrokes) by unicaegames
+https://opengameart.org/content/keyboard-soundpack-1-typing-and-single-keystrokes
+
+License: CC0 1.0 Universal (public domain dedication), as shown on the page above.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Archiive uses six of the 32 single keypress recordings, trimmed and converted to
+48 kHz by tools/make_key_sounds.py (keypress-001, 007, 012, 018, 024 and 030).
+
+The readme that comes with the pack says:
+
+  Keyboard used: Cherry KC 1000
+  Recorded with: Shure SM7B
+  Post-processed with: Izotope Neutron 2
+  Free to use however you like.
+
+CC0 does not require credit. It is given here because the author did the work.

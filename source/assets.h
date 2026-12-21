@@ -97,6 +97,12 @@ extern const unsigned char ph_x_circle_png[]; extern const unsigned int ph_x_cir
 extern const unsigned char sfx_back_1_raw[]; extern const unsigned int sfx_back_1_raw_size;
 extern const unsigned char sfx_back_2_raw[]; extern const unsigned int sfx_back_2_raw_size;
 extern const unsigned char sfx_back_3_raw[]; extern const unsigned int sfx_back_3_raw_size;
+extern const unsigned char sfx_key_1_raw[]; extern const unsigned int sfx_key_1_raw_size;
+extern const unsigned char sfx_key_2_raw[]; extern const unsigned int sfx_key_2_raw_size;
+extern const unsigned char sfx_key_3_raw[]; extern const unsigned int sfx_key_3_raw_size;
+extern const unsigned char sfx_key_4_raw[]; extern const unsigned int sfx_key_4_raw_size;
+extern const unsigned char sfx_key_5_raw[]; extern const unsigned int sfx_key_5_raw_size;
+extern const unsigned char sfx_key_6_raw[]; extern const unsigned int sfx_key_6_raw_size;
 extern const unsigned char sfx_page_1_raw[]; extern const unsigned int sfx_page_1_raw_size;
 extern const unsigned char sfx_page_2_raw[]; extern const unsigned int sfx_page_2_raw_size;
 extern const unsigned char sfx_page_3_raw[]; extern const unsigned int sfx_page_3_raw_size;

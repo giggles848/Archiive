@@ -281,18 +281,42 @@ static bool click(float x, float y, float w, float h)
 }
 
 /* USB keyboard (libwiikeyboard). Arrow keys act like the D-pad and typed characters go to the text screen; Esc, Page Up/Down, Space and / are handled in kbd_apply. */
-static bool kbd_on, kbd_seen, kbd_new; static u16 kq[24]; static int kq_n; static u32 kbd_press, kbd_hold; static u8 arrow_code[4];
+static bool kbd_on, kbd_seen, kbd_new; static u16 kq[24];
+/* Keys that are down (or were just tapped) are remembered so the on-screen keyboard can light the same key. */
+typedef struct { u8 code; u16 sym; int t; bool down; } LitKey;
+static LitKey lit_keys[8]; static u16 kbd_mods; static bool shift_l, shift_r;   /* shift keys are HID codes 225 and 229 */
+static void lit_age(void) { for (int i = 0; i < 8; i++) if (lit_keys[i].sym && !lit_keys[i].down && --lit_keys[i].t <= 0) lit_keys[i].sym = 0; }
+static void lit_event(const keyboard_event *e, bool dn)
+{
+    int free_i = -1;
+    for (int i = 0; i < 8; i++) {
+        if (lit_keys[i].sym && lit_keys[i].code == e->keycode) { if (dn) { lit_keys[i].sym = e->symbol; lit_keys[i].t = 8; lit_keys[i].down = true; } else { lit_keys[i].down = false; if (lit_keys[i].t < 6) lit_keys[i].t = 6; } return; }
+        if (!lit_keys[i].sym && free_i < 0) free_i = i;
+    }
+    if (dn && free_i >= 0 && e->symbol) { lit_keys[free_i].code = e->keycode; lit_keys[free_i].sym = e->symbol; lit_keys[free_i].t = 8; lit_keys[free_i].down = true; }
+}
+static bool kbd_lit_sym(u16 a, u16 b) { for (int i = 0; i < 8; i++) if (lit_keys[i].sym && (lit_keys[i].sym == a || (b && lit_keys[i].sym == b))) return true; return false; }
+static bool kbd_lit_ch(char c)
+{
+    for (int i = 0; i < 8; i++) { u16 y = lit_keys[i].sym; if (!y || y > 126) continue; if (tolower((int)y) == tolower((int)(unsigned char)c)) return true; }
+    return false;
+}
+static bool kbd_shift_down(void) { return shift_l || shift_r || (kbd_mods & (MOD_SHIFT_L | MOD_SHIFT_R | MOD_SHIFTLOCK | MOD_CAPSLOCK)) || kbd_lit_sym(KS_Shift_L, KS_Shift_R); }
+ static int kq_n; static u32 kbd_press, kbd_hold; static u8 arrow_code[4];
 static const u32 ARROW_BTN[4] = { WPAD_BUTTON_UP, WPAD_BUTTON_DOWN, WPAD_BUTTON_LEFT, WPAD_BUTTON_RIGHT };
 static const u16 ARROW_SYM[4] = { KS_Up, KS_Down, KS_Left, KS_Right };
 static void kbd_poll(void)
 {
     kbd_press = 0; kq_n = 0;
+    lit_age();
     if (!kbd_on) return;
     keyboard_event ke;
     for (int n = 0; n < 32 && KEYBOARD_GetEvent(&ke); n++) {
         if (ke.type == KEYBOARD_CONNECTED) { kbd_seen = true; kbd_new = true; continue; }
-        if (ke.type == KEYBOARD_DISCONNECTED) { kbd_hold = 0; continue; }
+        if (ke.type == KEYBOARD_DISCONNECTED) { kbd_hold = 0; kbd_mods = 0; shift_l = shift_r = false; memset(lit_keys, 0, sizeof lit_keys); continue; }
         bool dn = ke.type == KEYBOARD_PRESSED;
+        kbd_mods = ke.modifiers; lit_event(&ke, dn);
+        if (ke.keycode == 225) shift_l = dn; else if (ke.keycode == 229) shift_r = dn;
         for (int i = 0; i < 4; i++) {
             if (dn && ke.symbol == ARROW_SYM[i]) { arrow_code[i] = ke.keycode; kbd_hold |= ARROW_BTN[i]; kbd_press |= ARROW_BTN[i]; }
             else if (!dn && (kbd_hold & ARROW_BTN[i]) && ke.keycode == arrow_code[i]) kbd_hold &= ~ARROW_BTN[i];
@@ -434,10 +458,11 @@ static void keyrun(const char *l, float x, float y, int sz, u32 col, bool darkbg
 }
 static void hint(const char *l) { keyrun(l, LM, 448, 14, MUTED, false, "lm"); text(F_SEMI, 11, "Not affiliated with Internet Archive", RM, 448, LINEC, "rm"); }
 
+static bool btn_lit;                       /* set just before a btn() call to draw it pressed (a typed key on the keyboard screen) */
 static bool btn(float x, float y, float w, float h, const char *label, int ic, bool primary)
 {
     bool hv = hit(x, y, w, h);
-    bool lit = hv || (primary && !pvalid);
+    bool lit = hv || btn_lit || (primary && !pvalid); btn_lit = false;
     rrect(x, y, w, h, h / 2, lit ? WHITE : PANEL2);
     u32 col = lit ? BGC : WHITE;
     if (ic >= 0) { icon_c(ic, x + 20, y + h / 2, 18, col); text(F_BOLD, 16, label, x + 34, y + h / 2, col, "lm"); }
@@ -1040,6 +1065,7 @@ static void kbd_apply(void)                           /* keys that act like Wii 
     for (int i = 0; i < kq_n; i++) {
         u16 c = kq[i];
         if (c == KS_Escape) pressed |= WPAD_BUTTON_B;
+        else if (c == KS_Home) pressed |= WPAD_BUTTON_HOME;                 /* opens or closes the HOME menu, even while typing */
         else if (scr == S_KEYB) continue;             /* typing is read in s_keyb */
         else if (c == KS_BackSpace) pressed |= WPAD_BUTTON_B;
         else if (c == KS_Return || c == KS_KP_Enter) { pressed |= WPAD_BUTTON_A; clickA = true; }      /* click where the pointer is */
@@ -1057,9 +1083,9 @@ static void s_keyb(void)
     if (bk || (pressed & WPAD_BUTTON_B)) { scr = kb_back; sfx_note(SFX_BACK); return; }
     for (int i = 0; i < kq_n; i++) {                /* typing on a USB keyboard */
         u16 c = kq[i]; size_t l = strlen(kb_buf);
-        if (c == KS_BackSpace) { if (l) kb_buf[l - 1] = 0; }
+        if (c == KS_BackSpace) { if (l) { kb_buf[l - 1] = 0; sfx_note(SFX_BACK); } }
         else if (c == KS_Return || c == KS_KP_Enter) { if ((kb_ctx == K_SEARCH || kb_ctx == K_WAY) && !kb_buf[0]) say("Type something first"); else { kb_finish(); return; } }
-        else if (c >= 32 && c < 127 && kbd_char_ok(kb_ctx, (char)c) && (int)l < kb_max) { kb_buf[l] = (char)c; kb_buf[l + 1] = 0; }
+        else if (c >= 32 && c < 127 && kbd_char_ok(kb_ctx, (char)c) && (int)l < kb_max) { kb_buf[l] = (char)c; kb_buf[l + 1] = 0; sfx_note(SFX_KEY); }
     }
     text(F_SEMI, 12, kb_label, LM, 80, MUTED, "lm");
     float fh = kb_multi ? 74 : 36, fy = 90;
@@ -1079,23 +1105,29 @@ static void s_keyb(void)
             rrect(x, y, w, 28, 14, sel ? WHITE : hv ? PANEL2 : PANEL); text(F_BOLD, 12, MNAME[i], x + w / 2, y + 14, sel ? BGC : WHITE, "mm");
             if (click(x, y, w, 28)) mtype = i; x += w + 6; }
     }
+    bool phys_shift = kbd_shift_down();
     float gap = 6, kw = (CWD - 9 * gap) / 10, kh = 30, y0 = 176;
     for (int r = 0; r < 5; r++) {
         float off = r == 2 ? kw * 0.5f : r == 3 ? kw * 1.0f : r == 4 ? kw * 1.5f : 0;
         for (int c = 0; KR[r][c]; c++) {
             float x = LM + off + c * (kw + gap), y = y0 + r * 35; bool hv = hit(x, y, kw, kh);
-            char ch[2] = { KR[r][c], 0 }; if (kb_shift && isalpha((unsigned char)ch[0])) ch[0] = (char)toupper((unsigned char)ch[0]);
-            rrect(x, y, kw, kh, 6, hv ? WHITE : PANEL); text(F_BOLD, 17, ch, x + kw / 2, y + kh / 2, hv ? BGC : WHITE, "mm");
-            if (click(x, y, kw, kh) && (int)strlen(kb_buf) < kb_max) { size_t l = strlen(kb_buf); kb_buf[l] = ch[0]; kb_buf[l + 1] = 0; }
+            char ch[2] = { KR[r][c], 0 }; if ((kb_shift || phys_shift) && isalpha((unsigned char)ch[0])) ch[0] = (char)toupper((unsigned char)ch[0]);
+            bool lk = kbd_lit_ch(KR[r][c]);
+            rrect(x, y + (lk ? 1 : 0), kw, kh, 6, hv || lk ? WHITE : PANEL); text(F_BOLD, 17, ch, x + kw / 2, y + (lk ? 1 : 0) + kh / 2, hv || lk ? BGC : WHITE, "mm");
+            if (click(x, y, kw, kh) && (int)strlen(kb_buf) < kb_max) { size_t l = strlen(kb_buf); kb_buf[l] = ch[0]; kb_buf[l + 1] = 0; sfx_note(SFX_KEY); }
         }
     }
     float y = y0 + 5 * 35 + 2, x = LM; float sw = 90, dw = 100, spw = 150, ow = 130, shw = 90;
+    btn_lit = kb_shift || phys_shift;
     if (btn(x, y, shw, kh, "Shift", I_SHIFT, false)) { kb_shift = !kb_shift; } x += shw + 6;
-    if (btn(x, y, spw, kh, "Space", -1, false)) { size_t l = strlen(kb_buf); if ((int)l < kb_max && l) { kb_buf[l] = ' '; kb_buf[l + 1] = 0; } } x += spw + 6;
+    btn_lit = kbd_lit_sym(' ', 0);
+    if (btn(x, y, spw, kh, "Space", -1, false)) { size_t l = strlen(kb_buf); if ((int)l < kb_max && l) { kb_buf[l] = ' '; kb_buf[l + 1] = 0; sfx_note(SFX_KEY); } } x += spw + 6;
+    btn_lit = kbd_lit_sym(KS_BackSpace, 0);
     if (btn(x, y, dw, kh, "Delete", I_BKSP, false) || (pressed & WPAD_BUTTON_MINUS)) { size_t l = strlen(kb_buf); if (l) kb_buf[l - 1] = 0; sfx_note(SFX_BACK); } x += dw + 6;
     if (kb_secret) { if (btn(x, y, sw, kh, kb_show ? "Hide" : "Show", -1, false)) kb_show = !kb_show; x += sw + 6; }
     if (kb_multi) { if (btn(x, y, sw, kh, "Line", -1, false)) { size_t l = strlen(kb_buf); if ((int)l < kb_max) { kb_buf[l] = ' '; kb_buf[l + 1] = 0; } } x += sw + 6; }
     const char *okl = kb_ctx == K_SEARCH ? "Search" : "Done";
+    btn_lit = kbd_lit_sym(KS_Return, KS_KP_Enter);
     if (btn(RM - ow, y, ow, kh, okl, kb_ctx == K_SEARCH ? I_SEARCH : I_OK, true) || (pressed & WPAD_BUTTON_PLUS)) {
         if ((kb_ctx == K_SEARCH || kb_ctx == K_WAY) && !kb_buf[0]) say("Type something first"); else kb_finish();
     }
@@ -1938,6 +1970,7 @@ static void overlay(void)
     text(F_BLACK, 24, "HOME Menu", CX, 166, WHITE, "mm");
     if (btn(CX - 150, 210, 300, 42, "Back to Archiive", -1, true)) menu_open = false;
     if (btn(CX - 150, 266, 300, 42, "Exit to Wii Menu", -1, false)) exit_confirm = true;
+    if (kbd_seen) text(F_SEMI, 12, "Keyboard: Home opens or closes this menu, Esc goes back", CX, 332, MUTED, "mm");
 }
 
 int main(int argc, char **argv)
@@ -2004,7 +2037,7 @@ int main(int argc, char **argv)
         GRRLIB_Render();
     }
     net_cancel = 1; audio_music_stop(); if (vid) video_close(vid);
-    if (kbd_on) KEYBOARD_Deinit();
+    /* KEYBOARD_Deinit is not called: it waits for the keyboard thread, which sits in a blocking USB read until a key is pressed. */
     GRRLIB_Exit();
     SYS_ResetSystem(exit_kind ? SYS_POWEROFF : SYS_RETURNTOMENU, 0, 0);
     return 0;
