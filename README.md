@@ -40,7 +40,7 @@ You need a Wii on a working Wi-Fi connection and an SD card. Files over 4 GB can
 
 ## Testing
 
-Tested on a real Wii with a 4:3 CRT, and in Dolphin: browsing, search, downloads, thumbnails, audio and video playback (MP4, MP3), the screen fit setting, account favorites, and editing items.
+Tested on a real Wii and in Dolphin: browsing, search, downloads, thumbnails, audio and video playback, the screen fit setting, account favorites, and editing items.
 
 Not tested: vWii (Wii U). It may have problems.
 
