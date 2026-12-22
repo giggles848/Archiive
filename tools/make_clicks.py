@@ -1,4 +1,4 @@
-# Makes the click sounds (set "G_switch"). The files in data/ are these WAVs converted to raw audio.
+# Makes the click sounds. The files in data/ are these WAVs converted to raw audio.
 # Needs numpy and scipy.
 import numpy as np, wave, os
 from scipy.signal import butter, lfilter

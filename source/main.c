@@ -73,7 +73,7 @@ static void set_face(int f, int sz)
     if (f != cur_face || sz != cur_size) { FT_Set_Pixel_Sizes(faces[f], 0, sz); cur_face = f; cur_size = sz; }
 }
 
-/* Loading and rendering a glyph through FreeType is slow on the Wii (the emulator measures about 100 microseconds each),
+/* Loading and rendering a glyph through FreeType is slow on the Wii (tens of microseconds or more each),
    so every glyph is loaded once per font and size and then kept. Text is built from these saved copies. */
 typedef struct { unsigned char *bm; short w, h, left, top, adv; } Glyph;
 #define GSZ 40
@@ -1042,9 +1042,9 @@ static void kbd_nav(int dir)                          /* 0 up, 1 down, 2 left, 3
     int bi = -1; float bs = 1e9f;
     for (int i = base; i < n; i++) {
         Rect *r = &reg[cur][i]; float cx = r->x + r->w / 2, cy = r->y + r->h / 2;
-        if (ox >= r->x && ox < r->x + r->w && oy >= r->y && oy < r->y + r->h) continue;          /* the widget we are on, or one around it */
+        if (ox >= r->x && ox < r->x + r->w && oy >= r->y && oy < r->y + r->h) continue;          /* the current widget, or one around it */
         float along = dir == 0 ? oy - cy : dir == 1 ? cy - oy : dir == 2 ? ox - cx : cx - ox;
-        float across = dir < 2 ? fmaxf(0, fmaxf(r->x - ox, ox - (r->x + r->w))) : fmaxf(0, fmaxf(r->y - oy, oy - (r->y + r->h)));    /* how far the target sits off to the side of where we are */
+        float across = dir < 2 ? fmaxf(0, fmaxf(r->x - ox, ox - (r->x + r->w))) : fmaxf(0, fmaxf(r->y - oy, oy - (r->y + r->h)));    /* how far the target sits off to the side of the current spot */
         if (along < 2) continue;
         float sc = along + 2.5f * across; if (sc < bs) { bs = sc; bi = i; }
     }

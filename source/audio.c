@@ -46,8 +46,8 @@ static void fill_dma(u8 *out)
     DCFlushRange(out, CHUNK);
 }
 /* Three DMA buffers. The hardware plays one and has the next one queued, so the ISR must only ever
-   rewrite the third buffer. (The old two-buffer version rewrote a buffer the DMA was already reading,
-   which put a click at every chunk boundary, once per 2048 frames.) */
+   rewrite the third buffer. Rewriting a buffer the DMA is reading
+   puts a click at every chunk boundary. */
 static void dma_cb(void) { hwi = (hwi + 1) % 3; AUDIO_InitDMA((u32)dma[hwi], CHUNK); fill_dma(dma[(hwi + 1) % 3]); }
 
 void audio_init_once(void)

@@ -40,6 +40,9 @@ Libraries from the devkitPro package repository:
   libjpeg-turbo (IJG and BSD-style licenses), zlib (zlib license),
   bzip2 (BSD-style), brotli (MIT), jansson (MIT).
 
+This software is based in part on the work of the Independent JPEG Group
+and of the FreeType Team.
+
 The list of trusted root certificates comes from Mozilla's CA store.
 
 ART, SOUND AND FONTS
@@ -63,4 +66,4 @@ Archivo and Libre Caslon Text fonts (SIL Open Font License 1.1),
   copyright The Archivo Project Authors and The Libre Caslon Text Project
   Authors.
 
-License texts and notes for FFmpeg, Mbed TLS, libwiikeyboard, the cursor pack and the typing sounds are in the licenses folder of the source repository.
+License texts and notes are in the licenses folder.

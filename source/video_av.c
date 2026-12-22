@@ -170,7 +170,7 @@ static void enqueue(VAv *v, AVPacket *pk)
 }
 
 /* Pictures are decoded and converted ahead of time into a small ring of textures. The main thread (vav_frame) puts the right one
-   on screen when its time comes, so one slow picture no longer makes the next one late. */
+   on screen when its time comes, so one slow picture does not make the next one late. */
 static int take_slot(VAv *v)
 {
     int s = -1; LWP_MutexLock(v->rmx);
@@ -200,7 +200,7 @@ static void apply_level(VAv *v)
     v->vc->skip_loop_filter = v->level >= 2 ? AVDISCARD_ALL : v->base_lf;            /* level 2: no deblocking either */
 }
 /* Called for every decoded picture with how far behind the clock it is (negative: ahead). The decoder cuts corners in steps and stays
-   at a step for a while, instead of switching every picture, which is what made the motion stutter. */
+   at a step for a while, instead of switching every picture, which would make the motion stutter. */
 static void adapt(VAv *v, s64 late)
 {
     u64 wall = ticks_to_millisecs(gettime()); if (wall < v->quiet_until) return;       /* just after a jump the decoder is catching up on purpose */
@@ -367,5 +367,5 @@ int vav_file_seconds(const char *path)
 }
 
 /* h2645_sei.o in libavcodec calls this for AV1 film grain, which only HEVC streams carry. The file that defines it
-   (aom_film_grain.c) is left out of our minimal build, and H.264 never sets the data it would free, so this does nothing. */
+   (aom_film_grain.c) is left out of this minimal build, and H.264 never sets the data it would free, so this does nothing. */
 void ff_aom_uninit_film_grain_params(void *p) { (void)p; }
