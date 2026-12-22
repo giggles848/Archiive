@@ -1,81 +1,40 @@
 # Archiive
 
-Browse Internet Archive on your Wii.
+Browse Internet Archive on your Wii. Not affiliated with Internet Archive.
 
-Archiive is a homebrew app for the Nintendo Wii. It talks straight to archive.org, so you can look through music, old radio shows, films, photos, books and software from the couch, with a Wii Remote.
+## Features
 
-Archiive is not affiliated with Internet Archive.
+- Search or browse by category.
+- Play audio and video (up to 480p).
+- Look at pictures and read books page by page.
+- Save files to your SD card.
+- Favorites and history, including your public Internet Archive favorites.
+- Sign in with your S3 keys to review, upload and edit your items.
+- Wayback Machine, lending items and websites open on your phone with a QR code.
+- USB keyboard support.
+- Light and dark themes, and screen fit for 4:3 TVs.
 
-## What it does
-
-- Search by typing, or pick a category and page through the list.
-- Play audio (MP3, Ogg Vorbis) and video (Ogg Theora, plus MP4, AVI, MKV, FLV, WMV and MPEG up to 480p).
-- Look at pictures. Big JPEGs are shrunk while they load.
-- Read books page by page when the item allows it.
-- Save files to your SD card, in any folder you pick.
-- Keep favorites and a history list. Signed in, your public favorites from Internet Archive show up in the same list.
-- Sign in with your Internet Archive S3 keys to read and post reviews, upload files, and edit the title and description of your own items.
-- Open the Wayback Machine for a site by scanning a QR code with your phone.
-- Type with a USB keyboard if you have one plugged in (see below).
-- Light and dark themes, and an adjustable screen fit for 4:3 TVs.
-
-## What it does not do
-
-Archiive does not try to get around borrowing or any other lock. Items that Internet Archive lends out show a QR code, so you can borrow them on a phone or computer.
-
-Websites do not open on the Wii. Archiive shows a QR code for those too.
-
-Video above 480p is not played. The Wii cannot decode it smoothly.
-
-## Privacy
-
-Favorites, history, your sign-in keys and your profile name stay on your SD card, in `apps/archiive`. Archiive only talks to Internet Archive. It has no server of its own and sends nothing anywhere else. HTTPS certificates are always checked.
+Your keys, favorites and history stay in `apps/archiive` on your SD card.
 
 ## Install
 
-1. Download the zip from the Releases page and copy the `apps/archiive` folder to the `apps` folder on your SD card.
-2. Start Archiive from the Homebrew Channel.
-3. To see your account favorites, open Account, sign in, and type your profile name (the part after `@` in your archive.org profile address).
+1. Download the zip from Releases and copy `apps/archiive` into `apps` on your SD card.
+2. Start it from the Homebrew Channel. You need working Wi-Fi.
+3. For your account favorites, sign in under Account and type your profile name (the part after `@`).
 
-You need a Wii on a working Wi-Fi connection and an SD card. Files over 4 GB cannot be saved to a FAT32 card.
+If something breaks, attach `log.txt` from the app folder to your bug report.
 
-## Testing
+## Building
 
-Tested on a real Wii and in Dolphin: browsing, search, downloads, thumbnails, audio and video playback, the screen fit setting, account favorites, and editing items.
-
-Not tested: vWii (Wii U), which may have problems.
-
-If something breaks, `log.txt` in the app folder is rewritten on every start. Attach it to the bug report.
-
-## Files in this repo
-
-- `source/` is the app, and `docs/OVERVIEW.md` explains how it fits together.
-- `app/` holds the files that go on the SD card next to `boot.dol`: `meta.xml`, `icon.png` and the music.
-- `libs/` has prebuilt FFmpeg and Mbed TLS for the Wii. `licenses/` has their license texts, and `THIRD-PARTY.txt` lists everything the app uses.
-
-## Build
-
-You need devkitPPC, libogc, [GRRLIB](https://github.com/GRRLIB/GRRLIB) and the devkitPro ports named in the `LIBS` line of the Makefile.
+Needs devkitPPC, libogc, [GRRLIB](https://github.com/GRRLIB/GRRLIB) and the libraries in `LIBS` in the Makefile.
 
 ```
-python3 tools/embed.py     # only after changing anything in data/
+python3 tools/embed.py   # after changing anything in data/
 make
 ```
 
-If GRRLIB is not next to this folder, run `make GRRLIB=/path/to/GRRLIB/GRRLIB`.
+Use `make GRRLIB=/path/to/GRRLIB/GRRLIB` if GRRLIB is not next to this folder.
 
-## FFmpeg and relinking
+FFmpeg is linked statically under the LGPL. The release includes its source and the object files for relinking.
 
-FFmpeg is linked statically under the LGPL. The release includes the exact FFmpeg source used (with the one patch applied and the configure line in `BUILD.txt`) and the compiled Archiive object files, so you can rebuild FFmpeg and relink `boot.dol` yourself.
-
-## Notes for builders
-
-- FFmpeg 7.1.6 is built with a short decoder list and `--enable-small`. One local change trims the FFT tables in `libavutil/tx_template.c` so the library fits in the Wii's memory.
-- Mbed TLS 3.6.6 is built with a reduced configuration (TLS 1.2 only).
-- The Wii has 24 MB of main memory. Large static buffers can stop the app from booting on real hardware, even if Dolphin runs it fine.
-
-## Credits and license
-
-The full list of libraries, art and music, with their licenses, is in `THIRD-PARTY.txt`. Music is "Cipher" by Kevin MacLeod, under CC BY 4.0.
-
-Archiive is under the MIT license (see `LICENSE`). Libraries and assets keep their own licenses.
+How the code is laid out: `docs/OVERVIEW.md`. Credits: `THIRD-PARTY.txt`.

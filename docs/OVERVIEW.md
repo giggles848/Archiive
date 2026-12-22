@@ -1,7 +1,5 @@
 # How Archiive is put together
 
-A map of the source for anyone who wants to fix or extend something.
-
 ## Files in `source/`
 
 | File | What it does |
