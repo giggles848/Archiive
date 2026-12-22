@@ -27,18 +27,6 @@ Websites do not open on the Wii. Archiive shows a QR code for those too.
 
 Video above 480p is not played. The Wii cannot decode it smoothly.
 
-## USB keyboard
-
-Plug a USB keyboard into the Wii before you start Archiive. When it is found, a short message says so. Typing goes into any text box, and a few keys work anywhere:
-
-- In a text box, Enter finishes and Esc cancels. Everywhere else, Esc or Backspace goes back.
-- `/` opens search from the home, category, results and item screens.
-- Arrow keys move the highlight from one button or list row to the next, and Enter picks it, so you can get around with the keyboard alone. The hand pointer hides until you move the Wii Remote again. In the players, the picture viewer and the screen fit page, the arrows work as the D-pad instead (seek, volume, pan).
-- Page Up and Page Down turn pages.
-- Space pauses and resumes audio and video.
-
-The Wii Remote works the same as before, with or without a keyboard.
-
 ## Privacy
 
 Favorites, history, your sign-in keys and your profile name stay on your SD card, in `apps/archiive`. Archiive only talks to Internet Archive. It has no server of its own and sends nothing anywhere else. HTTPS certificates are always checked.
@@ -91,11 +79,3 @@ FFmpeg is linked statically under the LGPL. The release includes the exact FFmpe
 The full list of libraries, art and music, with their licenses, is in `THIRD-PARTY.txt`. Music is "Cipher" by Kevin MacLeod, under CC BY 4.0.
 
 Archiive is under the MIT license (see `LICENSE`). Libraries and assets keep their own licenses.
-
-## AI disclosure
-
-Most of Archiive's code was written with the help of Claude, an AI assistant. I test every change on a real Wii and in Dolphin. Some of the documentation and on-screen text was also drafted with AI help.
-
-The icons, cursors, button prompts, fonts and music are human-made and credited in THIRD-PARTY.txt.
-
-If you find a bug or something that looks wrong, open an issue.
