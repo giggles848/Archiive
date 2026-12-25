@@ -38,3 +38,11 @@ Use `make GRRLIB=/path/to/GRRLIB/GRRLIB` if GRRLIB is not next to this folder.
 FFmpeg is linked statically under the LGPL. The release includes its source and the object files for relinking.
 
 How the code is laid out: `docs/OVERVIEW.md`. Credits: `THIRD-PARTY.txt`.
+
+## AI disclosure
+
+Most of Archiive's code was written with the help of Claude, an AI assistant. I test it on a real Wii. Some of the documentation and on-screen text was also drafted with AI help.
+
+The icons, cursors, button prompts, fonts and music are human-made and credited in THIRD-PARTY.txt.
+
+If you find a bug or something that looks wrong, open an issue.
