@@ -1,4 +1,4 @@
-<img src="logo.png" alt="Archiive" width="512">
+<p align="center"><img src="logo.png" alt="Archiive" width="512"></p>
 
 Browse Internet Archive on your Wii. Not affiliated with Internet Archive.
 
