@@ -1,6 +1,6 @@
 # Archiive
 
-![Archiive](app/icon.png)
+<img src="logo.png" alt="Archiive" width="512">
 
 Browse Internet Archive on your Wii. Not affiliated with Internet Archive.
 
