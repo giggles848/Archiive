@@ -1,5 +1,7 @@
 # Archiive
 
+![Archiive](app/icon.png)
+
 Browse Internet Archive on your Wii. Not affiliated with Internet Archive.
 
 ## Features
