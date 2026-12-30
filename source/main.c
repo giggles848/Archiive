@@ -456,7 +456,7 @@ static void keyrun(const char *l, float x, float y, int sz, u32 col, bool darkbg
         cx += sg[i].w;
     }
 }
-static void hint(const char *l) { keyrun(l, LM, 448, 14, MUTED, false, "lm"); text(F_SEMI, 11, "Not affiliated with Internet Archive", RM, 448, LINEC, "rm"); }
+static void hint(const char *l) { keyrun(l, CX, 448, 14, MUTED, false, "mm"); }
 
 static bool btn_lit;                       /* set just before a btn() call to draw it pressed (a typed key on the keyboard screen) */
 static bool btn(float x, float y, float w, float h, const char *label, int ic, bool primary)
@@ -1087,7 +1087,7 @@ static void s_keyb(void)
         else if (c == KS_Return || c == KS_KP_Enter) { if ((kb_ctx == K_SEARCH || kb_ctx == K_WAY) && !kb_buf[0]) say("Type something first"); else { kb_finish(); return; } }
         else if (c >= 32 && c < 127 && kbd_char_ok(kb_ctx, (char)c) && (int)l < kb_max) { kb_buf[l] = (char)c; kb_buf[l + 1] = 0; sfx_note(SFX_KEY); }
     }
-    text(F_SEMI, 12, kb_label, LM, 80, MUTED, "lm");
+    if (kb_ctx != K_SEARCH) text(F_SEMI, 12, kb_label, LM, 80, MUTED, "lm");
     float fh = kb_multi ? 74 : 36, fy = 90;
     rrect_o(LM, fy, CWD, fh, 8, 2, WHITE, PANEL);
     char shown[340]; size_t n = strlen(kb_buf);
@@ -1100,7 +1100,9 @@ static void s_keyb(void)
         char t[340]; strcat(shown, (app_t / 30) % 2 ? "|" : " "); tail_fit(t, sizeof t, F_SEMI, 17, shown, CWD - 26); text(F_SEMI, 17, t, LM + 12, fy + fh / 2, WHITE, "lm");
     }
     if (kb_ctx == K_SEARCH) {                       /* what to search in */
-        float x = LM, y = 134;
+        float x = LM, y = 134, all = -6;
+        for (int i = 0; i < NM; i++) all += tw(F_BOLD, 12, MNAME[i]) + 26;
+        x = CX - all / 2;
         for (int i = 0; i < NM; i++) { float w = tw(F_BOLD, 12, MNAME[i]) + 20; bool sel = mtype == i, hv = hit(x, y, w, 28);
             rrect(x, y, w, 28, 14, sel ? WHITE : hv ? PANEL2 : PANEL); text(F_BOLD, 12, MNAME[i], x + w / 2, y + 14, sel ? BGC : WHITE, "mm");
             if (click(x, y, w, 28)) mtype = i; x += w + 6; }
@@ -1108,7 +1110,7 @@ static void s_keyb(void)
     bool phys_shift = kbd_shift_down();
     float gap = 6, kw = (CWD - 9 * gap) / 10, kh = 30, y0 = 176;
     for (int r = 0; r < 5; r++) {
-        float off = r == 2 ? kw * 0.5f : r == 3 ? kw * 1.0f : r == 4 ? kw * 1.5f : 0;
+        float off = (10 - (int)strlen(KR[r])) * (kw + gap) / 2;      /* every row of keys is centered */
         for (int c = 0; KR[r][c]; c++) {
             float x = LM + off + c * (kw + gap), y = y0 + r * 35; bool hv = hit(x, y, kw, kh);
             char ch[2] = { KR[r][c], 0 }; if ((kb_shift || phys_shift) && isalpha((unsigned char)ch[0])) ch[0] = (char)toupper((unsigned char)ch[0]);
@@ -1117,7 +1119,8 @@ static void s_keyb(void)
             if (click(x, y, kw, kh) && (int)strlen(kb_buf) < kb_max) { size_t l = strlen(kb_buf); kb_buf[l] = ch[0]; kb_buf[l + 1] = 0; sfx_note(SFX_KEY); }
         }
     }
-    float y = y0 + 5 * 35 + 2, x = LM; float sw = 90, dw = 100, spw = 150, ow = 130, shw = 90;
+    float y = y0 + 5 * 35 + 2; float sw = 90, dw = 100, spw = 150, ow = 130, shw = 90;
+    float x = CX - (shw + 6 + spw + 6 + dw + 6 + (kb_secret ? sw + 6 : 0) + (kb_multi ? sw + 6 : 0) + ow) / 2;
     btn_lit = kb_shift || phys_shift;
     if (btn(x, y, shw, kh, "Shift", I_SHIFT, false)) { kb_shift = !kb_shift; } x += shw + 6;
     btn_lit = kbd_lit_sym(' ', 0);
@@ -1128,7 +1131,7 @@ static void s_keyb(void)
     if (kb_multi) { if (btn(x, y, sw, kh, "Line", -1, false)) { size_t l = strlen(kb_buf); if ((int)l < kb_max) { kb_buf[l] = ' '; kb_buf[l + 1] = 0; } } x += sw + 6; }
     const char *okl = kb_ctx == K_SEARCH ? "Search" : "Done";
     btn_lit = kbd_lit_sym(KS_Return, KS_KP_Enter);
-    if (btn(RM - ow, y, ow, kh, okl, kb_ctx == K_SEARCH ? I_SEARCH : I_OK, true) || (pressed & WPAD_BUTTON_PLUS)) {
+    if (btn(x, y, ow, kh, okl, kb_ctx == K_SEARCH ? I_SEARCH : I_OK, true) || (pressed & WPAD_BUTTON_PLUS)) {
         if ((kb_ctx == K_SEARCH || kb_ctx == K_WAY) && !kb_buf[0]) say("Type something first"); else kb_finish();
     }
     hint(kbd_seen ? "Type on the keyboard   Enter Done   Esc Cancel" : "A Type   - Delete   + Done   B Cancel");
@@ -1137,13 +1140,13 @@ static void s_keyb(void)
 /* ------------------------------------------------------------------ error + title + home */
 static void s_error(void)
 {
-    int ic = I_WARN; const char *t = "Something went wrong", *m = "Try again in a moment."; int code = -err_code;
+    int ic = I_WARN; const char *t = "Something went wrong", *m = ""; int code = -err_code;
     switch (err_code) {
-    case -101: ic = I_WIFI; t = "No internet connection"; m = "Your Wii is not connected to the internet. Check Wii Settings, then try again."; break;
+    case -101: ic = I_WIFI; t = "No internet connection"; m = "Your Wii is not connected to the internet. Check Wii Settings."; break;
     case -102: ic = I_CLOUD; t = "Can't reach Internet Archive"; m = "No usable reply from the site. It may be down, or your connection dropped."; break;
-    case -103: ic = I_HOUR; t = "That took too long"; m = "Internet Archive was slow to answer. Try again in a moment."; break;
+    case -103: ic = I_HOUR; t = "That took too long"; m = "Internet Archive was slow to answer."; break;
     case -104: ic = I_SHIELD; t = "Secure connection failed"; m = "Archiive could not make a safe connection, so nothing was loaded. Check that your Wii's clock is set correctly."; break;
-    case -105: ic = I_HOUR; t = "Internet Archive is busy"; m = "Internet Archive is asking for a pause. Try again in a minute."; break;
+    case -105: ic = I_HOUR; t = "Internet Archive is busy"; m = "Internet Archive is asking for a pause. Wait a minute."; break;
     case -201: ic = I_NO; t = "This item isn't available"; m = "It was removed or is restricted by Internet Archive."; break;
     case -202: ic = I_LOCK; t = "Request refused"; m = "This needs an account, or a loan through Internet Archive. If you tried to post or upload, check your keys in Account."; break;
     case -302: ic = I_FILE; t = "Too big to open here"; m = "This file is too large for the Wii to open. You can still save it to your SD card from the file list."; break;
@@ -1168,8 +1171,7 @@ static void s_error(void)
     if (retry) { if (btn(bx, by, w1, 38, "Try again", -1, true)) { if (err_retry == J_NET) scr = S_TITLE; else scr = S_LOADING; job_start(err_retry); } bx += w1 + 10; }
     if (bor) { if (btn(bx, by, w3, 38, "On Internet Archive", -1, false)) scr = S_BORROW; bx += w3 + 10; }
     if (btn(bx, by, w2, 38, "Back", -1, !retry) || (pressed & WPAD_BUTTON_B)) { scr = err_back; sfx_note(SFX_BACK); }
-    char cd[32]; if (code) snprintf(cd, sizeof cd, "Error AR-%d", code); else snprintf(cd, sizeof cd, "No error");
-    text(F_SEMI, 11, cd, CX, y + ph + 16, LINEC, "mm");
+    if (code) { char cd[32]; snprintf(cd, sizeof cd, "Error AR-%d", code); text(F_SEMI, 11, cd, CX, y + ph + 16, LINEC, "mm"); }
     hint("A Select   B Back");
 }
 static bool title_started = false;
@@ -1195,7 +1197,6 @@ static void s_title(void)
     text(F_SEMI, 11, "Music: \"Cipher\" Kevin MacLeod (incompetech.com)", CX, 380, FA(MUTED, al), "mm");
     text(F_SEMI, 11, "Licensed under Creative Commons: By Attribution 4.0", CX, 396, FA(MUTED, al), "mm");
     text(F_SEMI, 11, "https://creativecommons.org/licenses/by/4.0/", CX, 411, FA(MUTED, al), "mm");
-    text(F_SEMI, 11, "Button pictures: Xelu, free controller prompts (CC0)", CX, 428, FA(MUTED, al), "mm");
     text(F_SEMI, 11, "Not affiliated with Internet Archive", CX, 448, FA(LINEC, al), "mm");
 }
 static void s_home(void)
@@ -1205,25 +1206,23 @@ static void s_home(void)
     { float x = LM, y = 74, w = CWD, h = 38; bool hv = hit(x, y, w, h);
       rrect_o(x, y, w, h, 19, 2, hv ? HI : LINEC, BGC); icon_c(I_SEARCH, x + 24, y + h / 2, 18, MUTED); text(F_SEMI, 15, "Search Internet Archive", x + 44, y + h / 2, MUTED, "lm");
       if (click(x, y, w, h)) { kb_open(K_SEARCH, "Search", "Type what you want to find, then pick what to look in", query, 40, false, false, S_HOME); sfx_note(SFX_PAGE); } }
-    text(F_BOLD, 12, "BROWSE", LM, 138, WHITE, "lm"); rect(LM + 58, 138, CWD - 58, 1, LINEC);
     static const struct { const char *n; int ic; } B[5] = { { "Audio", I_WAVE }, { "Video", I_TVS }, { "Images", I_CAMERA }, { "Books", I_BOOKS }, { "More", I_MORE } };
     float gx = 12, bw = (CWD - gx * 4) / 5, bh = 104;
     for (int i = 0; i < 5; i++) {
-        float x = LM + i * (bw + gx), y = 154; bool hv = hit(x, y, bw, bh);
+        float x = LM + i * (bw + gx), y = 160; bool hv = hit(x, y, bw, bh);
         if (hv) rrect_o(x, y, bw, bh, 8, 3, HI, PANEL2); else rrect(x, y, bw, bh, 8, PANEL);
         icon_c(B[i].ic, x + bw / 2, y + 40, 40, WHITE); text(F_BOLD, 17, B[i].n, x + bw / 2, y + 82, WHITE, "mm");
         if (click(x, y, bw, bh)) { if (i == 4) { scr = S_MORE; sfx_note(SFX_PAGE); } else nav_media(i); }
     }
-    text(F_BOLD, 12, "YOURS", LM, 284, WHITE, "lm"); rect(LM + 50, 284, CWD - 50, 1, LINEC);
     static const struct { const char *n; int ic; } Y[5] = { { "Favorites", I_STAR }, { "History", I_HIST }, { "Downloads", I_DOWN }, { "Account", I_USER }, { "Settings", I_GEAR } };
     float yw = (CWD - 12 * 4) / 5, yh = 92;
     for (int i = 0; i < 5; i++) {
-        float x = LM + i * (yw + 12), y = 300; bool hv = hit(x, y, yw, yh);
+        float x = LM + i * (yw + 12), y = 292; bool hv = hit(x, y, yw, yh);
         if (hv) rrect_o(x, y, yw, yh, 8, 3, HI, PANEL2); else rrect(x, y, yw, yh, 8, PANEL);
         icon_c(Y[i].ic, x + yw / 2, y + 34, 30, WHITE); text(F_BOLD, 14, Y[i].n, x + yw / 2, y + 70, WHITE, "mm");
         if (click(x, y, yw, yh)) nav_misc(i);
     }
-    hint("A Select   B Back");
+    hint("A Select");
 }
 
 /* ------------------------------------------------------------------ more from archive.org */
@@ -1232,11 +1231,10 @@ static void s_more(void)
     bool sh = false; header(true, &sh);
     if (sh) { kb_open(K_SEARCH, "Search", "Type what you want to find, then pick what to look in", query, 40, false, false, S_MORE); sfx_note(SFX_PAGE); return; }
     if (pressed & WPAD_BUTTON_B) { scr = S_HOME; sfx_note(SFX_BACK); return; }
-    text(F_BLACK, 22, "More from Internet Archive", LM, 92, WHITE, "lm"); rect(LM, 116, CWD, 1, LINEC);
     static const struct { const char *n; int ic, m; } M[5] = { { "Software", I_FLOPPY, M_SOFT }, { "Live Music", I_GUITAR, M_LIVE }, { "Data", I_DB, M_DATA }, { "Collections", I_FOLDERS, M_COLL }, { "Web", I_BROWSER, -1 } };
     float gx = 14, tw3 = (CWD - gx * 2) / 3, th = 118;
     for (int i = 0; i < 5; i++) {
-        float x = LM + (i % 3) * (tw3 + gx), y = 140 + (i / 3) * (th + 14); bool hv = hit(x, y, tw3, th);
+        float x = LM + (i % 3) * (tw3 + gx) + (i >= 3 ? (tw3 + gx) / 2 : 0), y = 119 + (i / 3) * (th + 14); bool hv = hit(x, y, tw3, th);
         if (hv) rrect_o(x, y, tw3, th, 8, 3, HI, PANEL2); else rrect(x, y, tw3, th, 8, PANEL);
         icon_c(M[i].ic, x + tw3 / 2, y + 44, 44, WHITE); text(F_BOLD, 18, M[i].n, x + tw3 / 2, y + 94, WHITE, "mm");
         if (click(x, y, tw3, th)) {
@@ -1252,7 +1250,7 @@ static void s_wayback(void)
     if (bk || (pressed & WPAD_BUTTON_B)) { scr = S_MORE; sfx_note(SFX_BACK); return; }
     char url[160]; snprintf(url, sizeof url, "https://web.archive.org/web/2/%s", way_site);
     qr_draw(url, LM + 130, 230, 5);
-    float tx = LM + 290; char lines[6][80]; char msg[200]; snprintf(msg, sizeof msg, "Open this page on a phone or computer to see saved copies of %s. Websites need a full web browser, which the Wii cannot run well.", way_site);
+    float tx = LM + 290; char lines[6][80]; char msg[200]; snprintf(msg, sizeof msg, "Open this page on a phone or computer to see saved copies of %s.", way_site);
     int n = wrap_lines(lines, 6, F_SEMI, 15, msg, RM - tx);
     for (int i = 0; i < n; i++) text(F_SEMI, 15, lines[i], tx, 130 + i * 22, WHITE, "lm");
     char fs[120]; fit(fs, sizeof fs, F_BOLD, 12, url, RM - tx); text(F_BOLD, 12, fs, tx, 130 + n * 22 + 20, MUTED, "lm");
@@ -1268,7 +1266,6 @@ static void s_cats(void)
     if (pressed & WPAD_BUTTON_B) { scr = S_RESULTS; sfx_note(SFX_BACK); return; }
     int n = NCATS[mtype], per = 12, pages = (n + per - 1) / per; if (cat_page >= pages) cat_page = pages - 1;
     { float w = tw(F_BOLD, 13, MNAME[mtype]) + 28; rrect(LM, 74, w, 28, 14, WHITE); text(F_BOLD, 13, MNAME[mtype], LM + w / 2, 88, BGC, "mm"); }
-    text(F_SEMI, 12, "Pick a category", RM, 88, MUTED, "rm");
     float gx = 12, bw = (CWD - gx) / 2, bh = 42;
     for (int i = 0; i < per; i++) {
         int k = cat_page * per + i; if (k >= n) break;
@@ -1279,11 +1276,11 @@ static void s_cats(void)
         if (click(x, y, bw, bh)) { cat = k; browse = true; start_search(); }
     }
     if (pages > 1) {
-        char pg[64]; snprintf(pg, sizeof pg, "Page %d of %d     + next   - back", cat_page + 1, pages); text(F_SEMI, 12, pg, CX, 425, MUTED, "mm");
+        char pg[64]; snprintf(pg, sizeof pg, "Page %d of %d", cat_page + 1, pages); text(F_SEMI, 12, pg, CX, 425, MUTED, "mm");
         if ((pressed & WPAD_BUTTON_PLUS) && cat_page < pages - 1) { cat_page++; sfx_note(SFX_PAGE); }
         if ((pressed & WPAD_BUTTON_MINUS) && cat_page > 0) { cat_page--; sfx_note(SFX_PAGE); }
     }
-    hint("A Open   B Back");
+    hint(pages > 1 ? "A Open   B Back   + - Page" : "A Open   B Back");
 }
 
 /* ------------------------------------------------------------------ results and item */
@@ -1299,8 +1296,8 @@ static void s_results(void)
       rrect(LM, 74, w, 28, 14, hvc ? HI : WHITE); { char cf[100]; fit(cf, sizeof cf, F_BOLD, 13, chip, w - 28 - (cchip ? 22 : 0)); text(F_BOLD, 13, cf, LM + 14, 88, BGC, "lm"); } if (cchip) icon_c(I_ALL, LM + w - 18, 88, 14, BGC);
       if (cchip && click(LM, 74, w, 28)) { scr = S_CATS; sfx_note(SFX_PAGE); return; } }
     char cnt[64]; if (rlist == RM_SEARCH) { if (browse) snprintf(cnt, sizeof cnt, "%ld results", numfound); else snprintf(cnt, sizeof cnt, "%ld results in %s", numfound, MNAME[mtype]); } else snprintf(cnt, sizeof cnt, "%d saved", nres);
-    text(F_SEMI, 12, cnt, RM, 88, MUTED, "rm");
-    if (!nres) { text(F_BLACK, 20, rlist == RM_FAV ? "No favorites yet" : "Nothing here yet", CX, 220, WHITE, "mm"); text(F_SEMI, 14, "Open an item and use the Favorite button.", CX, 252, MUTED, "mm"); }
+    if (nres) text(F_SEMI, 12, cnt, RM, 88, MUTED, "rm");
+    if (!nres) { text(F_BLACK, 20, rlist == RM_FAV ? "No favorites yet" : rlist == RM_HIST ? "No history yet" : "Nothing here", CX, 250, WHITE, "mm"); }
     int per = 5, pages = (nres + per - 1) / per; if (rpage >= pages) rpage = pages - 1; if (rpage < 0) rpage = 0;
     int mi = rlist == RM_SEARCH ? mtype : -1; int rowic = rlist != RM_SEARCH ? I_STAR : browse ? CICON[mtype][cat < NCATS[mtype] ? cat : 0] : MICON[mtype]; (void)mi;
     for (int i = 0; i < per; i++) {
@@ -1319,12 +1316,12 @@ static void s_results(void)
         bool more = rlist == RM_SEARCH && (long)apg * MAX_RES < numfound, less = rlist == RM_SEARCH && apg > 1;
         if (pages > 1 || more || less) {
             char pg[80]; long tot = rlist == RM_SEARCH ? (numfound + 4) / 5 : pages; long cur = rlist == RM_SEARCH ? (long)(apg - 1) * (MAX_RES / 5) + rpage + 1 : rpage + 1;
-            snprintf(pg, sizeof pg, "Page %ld of %ld     + next   - back", cur, tot); text(F_SEMI, 12, pg, CX, 424, MUTED, "mm");
+            snprintf(pg, sizeof pg, "Page %ld of %ld", cur, tot); text(F_SEMI, 12, pg, CX, 424, MUTED, "mm");
             if (pressed & WPAD_BUTTON_PLUS) { if (rpage < pages - 1) { rpage++; sfx_note(SFX_PAGE); } else if (more) { search_page(1); return; } }
             if (pressed & WPAD_BUTTON_MINUS) { if (rpage > 0) { rpage--; sfx_note(SFX_PAGE); } else if (less) { search_page(-1); return; } }
         }
+        hint(!nres ? "B Back" : pages > 1 || more || less ? "A Open   B Back   + - Page" : "A Open   B Back");
     }
-    hint("A Open   B Back   + - Page");
 }
 
 static int pl_len = 0, pl_len_pend = 0; static char pl_title[100]; static bool pl_from_item = true; static char pl_path[260];
@@ -1393,14 +1390,14 @@ static void s_item(void)
     for (int i = 0; i < n && i < 4; i++) text(F_SEMI, 14, lines[i], tx, 172 + i * 20, WHITE, "lm");
     /* what can this device do with it */
     int big_vid = -1; for (int i = 0; i < it.nf; i++) if (VID_TOO_BIG(&it.f[i]) && (big_vid < 0 || (long)it.f[i].w * it.f[i].h < (long)it.f[big_vid].w * it.f[big_vid].h)) big_vid = i;
-    int vi = best_video(); const char *cap = "Files can be saved to your SD card"; const char *plabel = NULL; int pic = I_PLAY; int pact = 0;
-    if (it.restricted) { cap = "Lent by Internet Archive. Borrow it on Internet Archive"; plabel = "Borrow"; pic = I_LOCK; pact = 9; }
-    else if (mt == M_AUDIO && np) { cap = "Plays on Wii"; plabel = "Play"; pact = 1; }
-    else if (mt == M_VIDEO && vi >= 0) { cap = it.f[vi].kind == K_MP4 ? (it.f[vi].w * it.f[vi].h > 854 * 480 ? "Plays on Wii as MP4 video. Large, so it may be choppy (480p or smaller is best)" : "Plays on Wii as MP4 video (480p or smaller runs best)") : "Plays on Wii as Ogg video"; plabel = "Watch"; pic = I_FILM; pact = 2; }
-    else if (mt == M_IMAGE && ni) { cap = "Opens on Wii"; plabel = "View"; pic = I_IMAGE; pact = 3; }
-    else if (mt == M_BOOK && it.imagecount > 0 && it.server[0]) { cap = "Read page by page on Wii"; plabel = "Read"; pic = I_BOOK; pact = 4; }
-    else if (mt == M_VIDEO && big_vid >= 0) { static char bc[120]; snprintf(bc, sizeof bc, "Too big for the Wii (%dx%d). Up to 480p plays. Files can be saved to your SD card", it.f[big_vid].w, it.f[big_vid].h); cap = bc; }
-    else if (mt == M_VIDEO || mt == M_AUDIO || mt == M_IMAGE) cap = "The Wii can't play this one. Files can be saved to your SD card";
+    int vi = best_video(); const char *cap = ""; const char *plabel = NULL; int pic = I_PLAY; int pact = 0;
+    if (it.restricted) { cap = "Lent by Internet Archive"; plabel = "Borrow"; pic = I_LOCK; pact = 9; }
+    else if (mt == M_AUDIO && np) { plabel = "Play"; pact = 1; }
+    else if (mt == M_VIDEO && vi >= 0) { if (it.f[vi].kind == K_MP4 && it.f[vi].w * it.f[vi].h > 854 * 480) cap = "Large video, it may be choppy"; plabel = "Watch"; pic = I_FILM; pact = 2; }
+    else if (mt == M_IMAGE && ni) { plabel = "View"; pic = I_IMAGE; pact = 3; }
+    else if (mt == M_BOOK && it.imagecount > 0 && it.server[0]) { plabel = "Read"; pic = I_BOOK; pact = 4; }
+    else if (mt == M_VIDEO && big_vid >= 0) { static char bc[120]; snprintf(bc, sizeof bc, "Too big to play (%dx%d). Up to 480p plays.", it.f[big_vid].w, it.f[big_vid].h); cap = bc; }
+    else if (mt == M_VIDEO || mt == M_AUDIO || mt == M_IMAGE) cap = "The Wii can't play this one";
     text(F_SEMI, 12, cap, tx, 270, MUTED, "lm");
     float by = 290, bx = tx;
     if (plabel) {
@@ -1417,11 +1414,8 @@ static void s_item(void)
     if (btn(bx, by, rw, 36, rl, I_CHAT, false)) { rpage = 0; scr = S_REVIEWS; sfx_note(SFX_PAGE); } bx += rw + 8;
     bool fav = elist_has(&favs, it.id); float ffw = btn_w(fav ? "Favorited" : "Favorite", true);
     if (btn(bx, by, ffw, 36, fav ? "Favorited" : "Favorite", I_STAR, false)) { if (fav) elist_remove(&favs, it.id); else elist_add_front(&favs, it.id, it.title); elist_save(&favs); sfx_note(SFX_TOGGLE); } bx += ffw + 8;
-    float bkw = btn_w("Back", false); if (btn(bx, by, bkw, 36, "Back", -1, false) || (pressed & WPAD_BUTTON_B)) { scr = item_back == S_RESULTS || item_back == S_HOME ? S_RESULTS : item_back; if (scr == S_RESULTS && rlist == RM_SEARCH && !nres) scr = S_HOME; sfx_note(SFX_BACK); }
-    rect(LM, 384, CWD, 1, LINEC);
-    text(F_SEMI, 12, "Source", LM, 402, MUTED, "lm"); text(F_BOLD, 12, "Internet Archive", LM + 70, 402, WHITE, "lm");
-    char idv[120]; fit(idv, sizeof idv, F_BOLD, 12, it.id, CWD - 120); text(F_SEMI, 12, "Item", LM, 424, MUTED, "lm"); text(F_BOLD, 12, idv, LM + 70, 424, WHITE, "lm");
-    hint(plabel ? "A Select   B Back   Button 2: Open" : "A Select   B Back");
+    if (pressed & WPAD_BUTTON_B) { scr = item_back == S_RESULTS || item_back == S_HOME ? S_RESULTS : item_back; if (scr == S_RESULTS && rlist == RM_SEARCH && !nres) scr = S_HOME; sfx_note(SFX_BACK); }
+    hint("A Select   B Back");
 }
 
 /* ------------------------------------------------------------------ files, reviews, borrow */
@@ -1452,16 +1446,12 @@ static void s_files(void)
         if (click(sx, y, 52, 54)) { if (!store_ok()) { start_fetch(k, F_SAVE); return; } fp_save = k; fp_back = scr; snprintf(fp_path, sizeof fp_path, "%s", dl_dir); fp_page = 0; fp_dirty = true; scr = S_FOLDER; sfx_note(SFX_PAGE); return; }
         if (click(LM, y, rw, 54)) { if (it.restricted) scr = S_BORROW; else open_file_item(k); return; }
     }
-    {
-        bool more = rlist == RM_SEARCH && (long)apg * MAX_RES < numfound, less = rlist == RM_SEARCH && apg > 1;
-        if (pages > 1 || more || less) {
-            char pg[80]; long tot = rlist == RM_SEARCH ? (numfound + 4) / 5 : pages; long cur = rlist == RM_SEARCH ? (long)(apg - 1) * (MAX_RES / 5) + rpage + 1 : rpage + 1;
-            snprintf(pg, sizeof pg, "Page %ld of %ld     + next   - back", cur, tot); text(F_SEMI, 12, pg, CX, 418, MUTED, "mm");
-            if (pressed & WPAD_BUTTON_PLUS) { if (rpage < pages - 1) { rpage++; sfx_note(SFX_PAGE); } else if (more) { search_page(1); return; } }
-            if (pressed & WPAD_BUTTON_MINUS) { if (rpage > 0) { rpage--; sfx_note(SFX_PAGE); } else if (less) { search_page(-1); return; } }
-        }
+    if (pages > 1) {
+        char pg[40]; snprintf(pg, sizeof pg, "Page %d of %d", rpage + 1, pages); text(F_SEMI, 12, pg, CX, 418, MUTED, "mm");
+        if ((pressed & WPAD_BUTTON_PLUS) && rpage < pages - 1) { rpage++; sfx_note(SFX_PAGE); }
+        if ((pressed & WPAD_BUTTON_MINUS) && rpage > 0) { rpage--; sfx_note(SFX_PAGE); }
     }
-    hint("A Open   Arrow: Save to SD   B Back");
+    hint(pages > 1 ? "A Open   B Back   + - Page" : "A Open   B Back");
 }
 static void stars_draw(float x, float y, int n, float sz)
 { for (int i = 0; i < 5; i++) icon_c(I_STAR, x + i * (sz + 3) + sz / 2, y, sz, i < n ? WHITE : RGB(120, 124, 133)); }
@@ -1517,10 +1507,9 @@ static void s_borrow(void)
     if (bk || (pressed & WPAD_BUTTON_B)) { scr = S_ITEM; sfx_note(SFX_BACK); return; }
     char url[200]; snprintf(url, sizeof url, "https://archive.org/details/%s", it.id);
     qr_draw(url, LM + 130, 230, 5);
-    float tx = LM + 290; char lines[6][80]; int n = wrap_lines(lines, 6, F_SEMI, 15, "Some items are lent through Internet Archive's Borrow program. Open this page on a phone or computer to borrow it. Archiive does not try to get around loans.", RM - tx);
+    float tx = LM + 290; char lines[6][80]; int n = wrap_lines(lines, 6, F_SEMI, 15, "Some items are lent through Internet Archive's Borrow program. Open this page on a phone or computer to borrow it.", RM - tx);
     for (int i = 0; i < n; i++) text(F_SEMI, 15, lines[i], tx, 130 + i * 22, WHITE, "lm");
     char fs[120]; fit(fs, sizeof fs, F_BOLD, 12, url, RM - tx); text(F_BOLD, 12, fs, tx, 130 + n * 22 + 20, MUTED, "lm");
-    if (btn(tx, 330, btn_w("Back", false), 38, "Back", -1, true)) { scr = S_ITEM; sfx_note(SFX_BACK); }
     hint("B Back");
 }
 
@@ -1579,10 +1568,9 @@ static bool player_paused = false;
 static void s_player(void)
 {
     { static int lg; if (audio_seconds() >= 2 && !lg) { lg = 1; LOG("player: peak=%d vol=%d gaps=%d rate_ok", audio_peak, set_volume, audio_gaps); } if (audio_seconds() < 1) lg = 0; }
-    text(F_SEMI, 14, "Now Playing", LM, 34, MUTED, "lm");
     rrect(CX - 112, 60, 224, 200, 8, PANEL2); icon_c(I_MUSIC, CX, 160, 90, MUTED);
     char t[96]; fit(t, sizeof t, F_BLACK, 22, pl_title, CWD); text(F_BLACK, 22, t, CX, 290, WHITE, "mm");
-    const char *sub = pl_from_item && play_pos >= 0 && np > 1 ? NULL : (it.creator[0] && pl_from_item ? it.creator : "Internet Archive");
+    const char *sub = pl_from_item && play_pos >= 0 && np > 1 ? NULL : (it.creator[0] && pl_from_item ? it.creator : "");
     char sb[100]; if (sub) snprintf(sb, sizeof sb, "%s", sub); else snprintf(sb, sizeof sb, "Track %d of %d", play_pos + 1, np);
     char fs[100]; fit(fs, sizeof fs, F_SEMI, 13, sb, CWD); text(F_SEMI, 13, fs, CX, 316, MUTED, "mm");
     if (audio_done()) {
@@ -1603,7 +1591,7 @@ static void s_player(void)
       if (drag) { int ds = (int)(dfr * plen); snprintf(tm, sizeof tm, "%d:%02d", ds / 60, ds % 60); }
       text(F_SEMI, 13, tm, bx0, 368, MUTED, "lm");
       if (plen > 0) { char tl[32]; snprintf(tl, sizeof tl, "%d:%02d", plen / 60, plen % 60); text(F_SEMI, 13, tl, bx0 + bw, 368, MUTED, "rm"); }
-      text(F_SEMI, 13, player_paused ? "Paused" : "Playing", CX, 368, MUTED, "mm"); }
+      if (player_paused) text(F_SEMI, 13, "Paused", CX, 368, MUTED, "mm"); }
     float by = 414; bool hv = hit(CX - 24, by - 24, 48, 48);
     circ(CX, by, 24, hv ? MUTED : WHITE); icon_c(player_paused ? I_PLAY : I_PAUSE, CX, by, 26, BGC);
     if (click(CX - 24, by - 24, 48, 48) || (pressed & WPAD_BUTTON_A && !pvalid)) { player_paused = !player_paused; audio_music_pause(player_paused); }
@@ -1617,7 +1605,7 @@ static void s_player(void)
     for (int i = 0; i < 5; i++) { float bx = RM - 70 + i * 14, bh = (i + 1) * 3 + 2; rrect(bx, by + 10 - bh, 9, bh, 2, i < set_volume ? WHITE : PANEL2); if (click(bx - 2, by - 20, 13, 36)) { set_volume = i + 1; audio_music_volume(set_volume); settings_save(); } }
     if ((pressed & WPAD_BUTTON_UP) && set_volume < player_vol_max) { set_volume++; audio_music_volume(set_volume); settings_save(); }
     if ((pressed & WPAD_BUTTON_DOWN) && set_volume > 0) { set_volume--; audio_music_volume(set_volume); settings_save(); }
-    keyrun("A Pause    D-pad Up/Down: Volume    D-pad Left/Right: Skip    B Stop", LM, 462, 13, MUTED, false, "lm");
+    keyrun("A Pause    D-pad Up/Down: Volume    D-pad Left/Right: Skip    B Stop", CX, 452, 13, MUTED, false, "mm");
     if (pressed & WPAD_BUTTON_B) leave_player();
 }
 static int vid_ctl = 0, vid_toast = 0;
@@ -1752,11 +1740,6 @@ static void s_folder(void)
 }
 
 static int fit_px = 0, fit_py = 0;
-static void dashed_rect(float x0, float y0, float x1, float y1, u32 col)
-{
-    for (float x = x0; x < x1; x += 16) { GRRLIB_Rectangle(X(x), y0 - 1, fminf(8, x1 - x), 2, col, true); GRRLIB_Rectangle(X(x), y1 - 1, fminf(8, x1 - x), 2, col, true); }
-    for (float y = y0; y < y1; y += 16) { GRRLIB_Rectangle(X(x0) - 1, y, 2, fminf(8, y1 - y), col, true); GRRLIB_Rectangle(X(x1) - 1, y, 2, fminf(8, y1 - y), col, true); }
-}
 static void fit_leave(bool save)
 {
     if (save) { set_padx = fit_px; set_pady = fit_py; settings_save(); }
@@ -1769,21 +1752,19 @@ static bool step_btn(float cx, float cy, bool plus)
 }
 static void s_fit(void)
 {
-    const u32 RED = WHITE, BLU = MUTED;
+    const u32 RED = WHITE;
     bool ch = false;
     if (pressed & WPAD_BUTTON_RIGHT) { if (fit_px < 15) fit_px++; ch = true; }
     if (pressed & WPAD_BUTTON_LEFT) { if (fit_px > 0) fit_px--; ch = true; }
     if (pressed & WPAD_BUTTON_UP) { if (fit_py < 15) fit_py++; ch = true; }
     if (pressed & WPAD_BUTTON_DOWN) { if (fit_py > 0) fit_py--; ch = true; }
     if (pressed & WPAD_BUTTON_B) { fit_leave(false); return; }
-    /* the bright frame sits on the real edges of the picture, the blue dashes are where Archiive draws */
+    /* the bright frame sits on the real edges of the picture */
     float l = -mx - OFX, r = W + mx - OFX, t = -my, b = 480 + my;
     GRRLIB_Rectangle(X(l), t, r - l, 6, RED, true); GRRLIB_Rectangle(X(l), b - 6, r - l, 6, RED, true);
     GRRLIB_Rectangle(X(l), t, 6, b - t, RED, true); GRRLIB_Rectangle(X(r) - 6, t, 6, b - t, RED, true);
-    dashed_rect(0, 0, W, 480, BLU);
     text(F_BLACK, 26, "Adjust screen size", CX, 130, WHITE, "mm");
-    text(F_SEMI, 15, "Adjust until the whole white frame is visible.", CX, 174, MUTED, "mm");
-    text(F_SEMI, 15, "The dashed line is where Archiive draws.", CX, 196, MUTED, "mm");
+    text(F_SEMI, 15, "Adjust until the whole white frame is visible.", CX, 182, MUTED, "mm");
     char v[8];
     text(F_BOLD, 18, "Left and right", CX - 148, 250, WHITE, "lm"); snprintf(v, sizeof v, "%d%%", fit_px);
     if (step_btn(CX + 64, 250, false) && fit_px > 0) { fit_px--; ch = true; }
@@ -1796,7 +1777,7 @@ static void s_fit(void)
     if (btn(CX - 168, 354, 160, 40, "Reset", -1, false)) { fit_px = fit_py = 0; ch = true; }
     if (btn(CX + 8, 354, 160, 40, "Done", -1, true)) { fit_leave(true); return; }
     if (ch) { fit_apply(fit_px, fit_py); apply_view(); sfx_note(SFX_PAGE); }
-    hint("A Select   B Cancel   D-pad also works");
+    hint("A Select   B Cancel");
 }
 static void s_settings(void)
 {
@@ -1815,13 +1796,11 @@ static void s_settings(void)
     y += 56; rrect(LM, y, CWD, 52, 8, PANEL); icon_c(set_dark ? I_MOON : I_SUN, LM + 30, y + 26, 22, WHITE); text(F_BOLD, 15, "Appearance", LM + 56, y + 26, WHITE, "lm");
     { float bx = RM - 110, bw = 90; bool hv = hit(bx, y + 10, bw, 32); rrect(bx, y + 10, bw, 32, 16, hv ? HI : WHITE); text(F_BOLD, 14, set_dark ? "Dark" : "Light", bx + bw / 2, y + 26, BGC, "mm");
       if (click(bx, y + 10, bw, 32)) { set_dark = !set_dark; apply_theme(); settings_save(); sfx_note(SFX_TOGGLE); } }
-    { float bx = RM - 230, bw = 110; bool hv = hit(bx, y + 10, bw, 32); rrect(bx, y + 10, bw, 32, 16, hv ? HI : PANEL2); text(F_BOLD, 14, "Screen fit", bx + bw / 2, y + 26, hv ? BGC : WHITE, "mm");
+    y += 56; rrect(LM, y, CWD, 52, 8, PANEL); icon_c(I_IMAGE, LM + 30, y + 26, 22, WHITE); text(F_BOLD, 15, "Screen size", LM + 56, y + 26, WHITE, "lm");
+    { float bx = RM - 110, bw = 90; bool hv = hit(bx, y + 10, bw, 32); rrect(bx, y + 10, bw, 32, 16, hv ? HI : PANEL2); text(F_BOLD, 14, "Adjust", bx + bw / 2, y + 26, hv ? BGC : WHITE, "mm");
       if (click(bx, y + 10, bw, 32)) { fit_px = pad_x(); fit_py = pad_y(); scr = S_FIT; sfx_note(SFX_PAGE); } }
-    y += 56; { float w = btn_w("Clear history", true); if (btn(LM, y, w, 38, "Clear history", I_HIST, false)) confirm(C_CLEARHIST, "Clear history?", "The list of items you opened will be erased from your SD card.", "Clear", "", S_SETTINGS);
-      float w2 = btn_w("Clear temporary files", true); if (btn(LM + w + 10, y, w2, 38, "Clear temporary files", I_TRASH, false)) { clear_cache(); say("Temporary files cleared"); } }
-    y += 52; text(F_BOLD, 13, "Where things are kept", LM, y, WHITE, "lm");
-    char lines[5][80]; int n = wrap_lines(lines, 4, F_SEMI, 13, "Favorites, history and sign-in keys are stored on your SD card in apps/archiive. Downloads go to the folder set on the Downloads screen. Archiive only talks to Internet Archive and has no server of its own.", CWD);
-    for (int i = 0; i < n; i++) text(F_SEMI, 13, lines[i], LM, y + 22 + i * 19, MUTED, "lm");
+    y += 62; { float w = btn_w("Clear history", true), w2 = btn_w("Clear temporary files", true), x0 = CX - (w + 10 + w2) / 2; if (btn(x0, y, w, 38, "Clear history", I_HIST, false)) confirm(C_CLEARHIST, "Clear history?", "The list of items you opened will be erased from your SD card.", "Clear", "", S_SETTINGS);
+      if (btn(x0 + w + 10, y, w2, 38, "Clear temporary files", I_TRASH, false)) { clear_cache(); say("Temporary files cleared"); } }
     hint("A Select   B Back");
 }
 static void s_account(void)
@@ -1835,7 +1814,7 @@ static void s_account(void)
         float w = btn_w("Upload a file", true); if (btn(LM, 250, w, 38, "Upload a file", I_UPLOAD, true)) { scr = S_UPPICK; sfx_note(SFX_PAGE); }
         float w2 = btn_w("Sign out", true); if (btn(LM + w + 10, 250, w2, 38, "Sign out", I_LOCK, false)) confirm(C_SIGNOUT, "Sign out?", "Your saved keys will be deleted from the SD card.", "Sign out", "", S_ACCOUNT);
         float w3 = btn_w("Edit an item", true); if (btn(LM, 298, w3, 38, "Edit an item", I_FILE, true)) { scr = S_EDIT; sfx_note(SFX_PAGE); }
-        char pn[120]; snprintf(pn, sizeof pn, "Profile name:  %s", keys_profile[0] ? keys_profile : "tap to type (needed for favorites)");
+        char pn[120]; snprintf(pn, sizeof pn, "Profile name:  %s", keys_profile[0] ? keys_profile : "click to type (needed for favorites)");
         if (btn(LM, 346, CWD, 36, pn, I_USER, false)) kb_open(K_PROFILE, "Profile name", "The name in archive.org/details/@name", keys_profile, 40, false, false, S_ACCOUNT);
         hint("A Select   B Back"); return;
     }
@@ -1844,9 +1823,9 @@ static void s_account(void)
     qr_draw("https://archive.org/account/s3.php", RM - 100, 150, 4);
     text(F_SEMI, 11, "archive.org/account/s3.php", RM - 100, 232, MUTED, "mm");
     float y = 262, w = CWD;
-    char a[120]; snprintf(a, sizeof a, "Access key:  %s", keys_access[0] ? keys_access : "tap to type");
+    char a[120]; snprintf(a, sizeof a, "Access key:  %s", keys_access[0] ? keys_access : "click to type");
     if (btn(LM, y, w, 36, a, I_KEY, false)) kb_open(K_ACCESS, "Access key", "Type your S3 access key", keys_access, 40, false, false, S_ACCOUNT);
-    char sk[120]; if (keys_secret[0]) { size_t l = strlen(keys_secret); char m[48]; memset(m, '*', l < 40 ? l : 40); m[l < 40 ? l : 40] = 0; snprintf(sk, sizeof sk, "Secret key:  %s", m); } else snprintf(sk, sizeof sk, "Secret key:  tap to type");
+    char sk[120]; if (keys_secret[0]) { size_t l = strlen(keys_secret); char m[48]; memset(m, '*', l < 40 ? l : 40); m[l < 40 ? l : 40] = 0; snprintf(sk, sizeof sk, "Secret key:  %s", m); } else snprintf(sk, sizeof sk, "Secret key:  click to type");
     if (btn(LM, y + 44, w, 36, sk, I_KEY, false)) kb_open(K_SECRET, "Secret key", "Type your S3 secret key", keys_secret, 40, true, false, S_ACCOUNT);
     bool ready = keys_access[0] && keys_secret[0]; float cw = btn_w("Check and sign in", true);
     if (btn(LM, y + 92, cw, 38, ready ? "Check and sign in" : "Type both keys", ready ? I_OK : -1, ready) && ready) go_load(J_KEYCHK, S_ACCOUNT);
@@ -1886,11 +1865,11 @@ static void s_edit(void)
     bool bk = false; topbar("Edit an item", I_FILE, NULL, &bk);
     if (bk || (pressed & WPAD_BUTTON_B)) { scr = S_ACCOUNT; sfx_note(SFX_BACK); return; }
     text(F_SEMI, 12, "Name of the item (the last part of its archive.org address). It must be yours.", LM, 92, MUTED, "lm");
-    char a[130]; snprintf(a, sizeof a, "%s", ed_id[0] ? ed_id : "tap to type"); if (btn(LM, 104, CWD, 36, a, I_KEY, false)) kb_open(K_EDID, "Item name", "Letters, numbers, - _ .", ed_id, 80, false, false, S_EDIT);
+    char a[130]; snprintf(a, sizeof a, "%s", ed_id[0] ? ed_id : "click to type"); if (btn(LM, 104, CWD, 36, a, I_KEY, false)) kb_open(K_EDID, "Item name", "Letters, numbers, - _ .", ed_id, 80, false, false, S_EDIT);
     text(F_SEMI, 12, "New title (leave empty to keep it)", LM, 160, MUTED, "lm");
-    char t[130]; snprintf(t, sizeof t, "%s", ed_title[0] ? ed_title : "tap to type"); if (btn(LM, 172, CWD, 36, t, I_FILE, false)) kb_open(K_EDTITLE, "New title", "Title people will see", ed_title, 90, false, false, S_EDIT);
+    char t[130]; snprintf(t, sizeof t, "%s", ed_title[0] ? ed_title : "click to type"); if (btn(LM, 172, CWD, 36, t, I_FILE, false)) kb_open(K_EDTITLE, "New title", "Title people will see", ed_title, 90, false, false, S_EDIT);
     text(F_SEMI, 12, "New description (leave empty to keep it)", LM, 228, MUTED, "lm");
-    char d[130]; fit(d, sizeof d, F_SEMI, 14, ed_desc[0] ? ed_desc : "tap to type", CWD - 40); if (btn(LM, 240, CWD, 36, d, I_FILE, false)) kb_open(K_EDDESC, "New description", "Describe the item", ed_desc, 280, false, true, S_EDIT);
+    char d[130]; fit(d, sizeof d, F_SEMI, 14, ed_desc[0] ? ed_desc : "click to type", CWD - 40); if (btn(LM, 240, CWD, 36, d, I_FILE, false)) kb_open(K_EDDESC, "New description", "Describe the item", ed_desc, 280, false, true, S_EDIT);
     bool ready = id_ok(ed_id) && (ed_title[0] || ed_desc[0]); float w = btn_w("Review and save", true);
     if (btn(LM, 294, w, 38, "Review and save", I_OK, ready) && ready) confirm(C_EDIT, "Change this item?", "The new text becomes public on Internet Archive. You can only change items that you own.", "Save", "", S_EDIT);
     hint("A Select   B Back");
