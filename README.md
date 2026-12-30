@@ -24,6 +24,19 @@ Your keys, favorites and history stay in `apps/archiive` on your SD card.
 
 If something breaks, attach `log.txt` from the app folder to your bug report.
 
+## Controllers
+
+| | Classic and Pro | GameCube |
+| --- | --- | --- |
+| Move the pointer | Left stick or D-pad | Control Stick or D-pad |
+| Select, back | A, B | A, B |
+| Wii Remote 1, 2 | X, Y | X, Y |
+| Wii Remote -, + | L and R, or - and + | L and R |
+| Wii Remote Up, Down | D-pad or right stick | D-pad or C Stick |
+| Menu | HOME | START |
+
+To pair a Wii U Pro Controller, press SYNC on the console, then SYNC on the controller.
+
 ## Building
 
 Needs devkitPPC, libogc, [GRRLIB](https://github.com/GRRLIB/GRRLIB) and the libraries in `LIBS` in the Makefile.
