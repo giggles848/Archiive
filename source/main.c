@@ -1796,7 +1796,7 @@ static void s_fit(void)
 }
 static void s_settings(void)
 {
-    bool bk = false; topbar("Settings", I_GEAR, "Archiive 0.2", &bk);
+    bool bk = false; topbar("Settings", I_GEAR, "Archiive 0.3", &bk);
     if (bk || (pressed & WPAD_BUTTON_B)) { scr = S_HOME; sfx_note(SFX_BACK); return; }
     float y = 74;
     rrect(LM, y, CWD, 52, 8, PANEL); icon_c(I_SPK, LM + 30, y + 26, 22, WHITE); text(F_BOLD, 15, "Volume", LM + 56, y + 26, WHITE, "lm");
