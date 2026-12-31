@@ -4,7 +4,7 @@
 
 | File | What it does |
 | --- | --- |
-| `main.c` | The app. Screens, buttons, input, the network jobs and the main loop. About 1900 lines, split by comment banners (see below). |
+| `main.c` | The app. Screens, buttons, input, the network jobs and the main loop. Split by comment banners (see below). |
 | `net.c`, `net.h` | HTTPS client on top of libogc sockets and Mbed TLS. Certificates are always checked against the embedded list in `cacert.c`. Handles GET, POST, PUT, saving to the SD card and URL encoding. |
 | `store.c`, `store.h` | Everything kept on the SD card in `apps/archiive`: settings, favorites, history, sign-in keys. |
 | `audio.c`, `audio.h` | One 48 kHz stereo output. Background music (Ogg Vorbis through Tremor) and MP3 playback (through FFmpeg) feed it, and click sounds are mixed on top. |
@@ -34,6 +34,6 @@ Network work runs on its own thread so the screen keeps moving. A screen starts 
 
 ## Data and tools
 
-- `data/` holds the fonts, icons, cursor, logo and click sounds. The music file `cipher.ogg` is not embedded. It sits in the app folder next to `boot.dol`. `tools/embed.py` turns it into `assets.c`.
+- `data/` holds the fonts, icons, cursor, logo and click sounds. `tools/embed.py` turns them into `assets.c`. The music file `cipher.ogg` is not embedded. It sits in the app folder next to `boot.dol`.
 - `tools/make_clicks.py` makes the click sounds.
 - `libs/` holds prebuilt FFmpeg and Mbed TLS for the Wii, with headers. `FFmpeg_n7.1.6_for_Archiive.tar.xz` from the release has the FFmpeg source and the build line.

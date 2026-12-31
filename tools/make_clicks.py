@@ -1,4 +1,5 @@
-# Makes the click sounds. The files in data/ are these WAVs converted to raw audio.
+# Makes the click sounds: three styles, three takes of each, written as WAV files to wav/.
+# The files in data/ are picked from these and converted to raw audio.
 # Needs numpy and scipy.
 import numpy as np, wave, os
 from scipy.signal import butter, lfilter
@@ -51,17 +52,10 @@ FAM={
  'H_dry_tick':{'select':lambda:tick(4200),'page':lambda:mix(tick(3700,.9),at(tick(4300,.9),65)),
                 'back':lambda:tick(3000,.95),'toggle':lambda:mix(tick(3500,.8),at(tick(4000,.7),55))},
 }
-os.makedirs('v3',exist_ok=True)
+os.makedirs('wav',exist_ok=True)
 def save(n,y):
-    with wave.open(f'v3/{n}.wav','wb') as w:
+    with wave.open(f'wav/{n}.wav','wb') as w:
         w.setnchannels(1);w.setsampwidth(2);w.setframerate(SR);w.writeframes((y*32767).astype('<i2').tobytes())
 for k,d in FAM.items():
     for r,fn in d.items():
         for v in range(3): save(f'{k}__{r}_{v+1}',fin(fn()))
-import glob
-print(len(glob.glob('v3/*.wav')))
-# quick check: how pitched is each? ratio of spectral peak to mean (lower = more noise-like)
-for f in sorted(glob.glob('v3/*select_1.wav')):
-    w=wave.open(f);d=np.frombuffer(w.readframes(w.getnframes()),'<i2')/32768.
-    s=np.abs(np.fft.rfft(d*np.hanning(len(d))));fr=np.fft.rfftfreq(len(d),1/SR)
-    print(os.path.basename(f),round(len(d)/SR*1000),'ms  centroid',round((s*fr).sum()/s.sum()),'Hz  flatness',round(np.exp(np.log(s+1e-9).mean())/s.mean(),3))

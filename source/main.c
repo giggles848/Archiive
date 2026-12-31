@@ -1,5 +1,5 @@
 #define _GNU_SOURCE 1
-/* Archiive 0.2: browse Internet Archive on a Wii. Not affiliated with Internet Archive. */
+/* Archiive: browse Internet Archive on a Wii. Not affiliated with Internet Archive. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
