@@ -3,7 +3,6 @@
 #include <stdbool.h>
 #include <stddef.h>
 /* Everything Archiive saves lives on the SD card under sd:/apps/archiive. Nothing personal is sent anywhere but archive.org. */
-#define APP_VERSION "0.3"        /* also in app/meta.xml */
 #define ROOT      "sd:/apps/archiive"
 #define DL_DIR    ROOT "/downloads"   /* default only; the real folder is dl_dir */
 #define UP_DIR    ROOT "/upload"

@@ -18,7 +18,6 @@
 #include <fat.h>
 #include <sys/stat.h>
 #include "assets.h"
-#include "selfupdate.h"
 #include "audio.h"
 #include "pads.h"
 #include "sfx.h"
@@ -522,8 +521,8 @@ static void topbar(const char *title, int ic, const char *right, bool *back_hit)
 
 /* ------------------------------------------------------------------ app state */
 enum { S_TITLE, S_HOME, S_KEYB, S_RESULTS, S_ITEM, S_FILES, S_LOADING, S_PLAYER, S_VIDEO, S_IMAGE, S_BORROW, S_REVIEWS, S_RWRITE,
-       S_DOWNLOADS, S_SETTINGS, S_ACCOUNT, S_UPPICK, S_UPFORM, S_CONFIRM, S_DONE, S_ERROR, S_CATS, S_MORE, S_WAYBACK, S_FOLDER, S_FIT, S_EDIT, S_UPDATE, S_CHECK };
-static int scr = S_CHECK;
+       S_DOWNLOADS, S_SETTINGS, S_ACCOUNT, S_UPPICK, S_UPFORM, S_CONFIRM, S_DONE, S_ERROR, S_CATS, S_MORE, S_WAYBACK, S_FOLDER, S_FIT, S_EDIT };
+static int scr = S_TITLE;
 static bool running = true; static int exit_kind = 0; static bool menu_open = false;
 static char toast[80] = ""; static int toast_t = 0;
 static void say(const char *m) { snprintf(toast, sizeof toast, "%s", m); toast_t = 150; }
@@ -612,7 +611,7 @@ static void clean_text(const char *in, char *out, size_t n)
 }
 
 /* ------------------------------------------------------------------ network jobs (own thread so the screen keeps moving) */
-enum { J_NET, J_SEARCH, J_META, J_FETCH, J_IMG, J_KEYCHK, J_REVPOST, J_UPLOAD, J_FAVSYNC, J_EDIT, J_SELF };
+enum { J_NET, J_SEARCH, J_META, J_FETCH, J_IMG, J_KEYCHK, J_REVPOST, J_UPLOAD, J_FAVSYNC, J_EDIT };
 static volatile int job_state = 0;           /* 0 idle, 1 running, 2 finished */
 static int job_kind, job_rc, job_status; static char job_err[220]; static volatile size_t job_got; static volatile double job_total;
 static char job_msg[48]; static lwp_t jthr; static bool jthr_live = false; static bool cancelled = false; static int load_back = S_HOME;
@@ -866,18 +865,10 @@ static int do_upload(void)
     return rc;
 }
 
-/* the app's own update */
-static Release newer; static bool have_newer, self_done;
-static volatile int self_phase; static volatile long long self_got, self_total;
-static void self_dl(size_t got, double total) { self_got = (long long)got; self_total = total > 0 ? (long long)total : 0; }
-static void self_sha(long long done, long long total) { self_got = done; self_total = total; }
-static void self_unz(int done, int total) { self_got = done; self_total = total; }
-
 static void *job_thread(void *arg)
 {
     (void)arg; job_err[0] = 0; job_status = 0;
-    if (job_kind == J_NET) { job_rc = net_setup(job_err, sizeof job_err); if (!job_rc) have_newer = selfupdate_check(&newer); }
-    else if (job_kind == J_SELF) job_rc = selfupdate_install(&newer, &self_phase, self_dl, self_sha, self_unz, job_err, sizeof job_err);
+    if (job_kind == J_NET) job_rc = net_setup(job_err, sizeof job_err);
     else {
         int tries = (job_kind == J_SEARCH || job_kind == J_META || job_kind == J_KEYCHK) ? 3 : 1;
         for (int t = 0; t < tries; t++) {              /* a first connection sometimes stalls; try again before giving up */
@@ -1191,25 +1182,16 @@ static void s_error(void)
     bool retry = err_retry >= 0, bor = err_code == -202 && it.id[0] && err_retry != J_KEYCHK && err_retry != J_REVPOST && err_retry != J_UPLOAD && err_retry != J_EDIT;
     float w1 = btn_w("Try again", false), w2 = btn_w("Back", false), w3 = btn_w("On Internet Archive", false);
     float tot = (retry ? w1 + 10 : 0) + (bor ? w3 + 10 : 0) + w2, bx = CX - tot / 2, by = y + ph - 62;
-    if (retry) { if (btn(bx, by, w1, 38, "Try again", -1, true)) { if (err_retry == J_NET) scr = S_CHECK; else scr = S_LOADING; job_start(err_retry); } bx += w1 + 10; }
+    if (retry) { if (btn(bx, by, w1, 38, "Try again", -1, true)) { if (err_retry == J_NET) scr = S_TITLE; else scr = S_LOADING; job_start(err_retry); } bx += w1 + 10; }
     if (bor) { if (btn(bx, by, w3, 38, "On Internet Archive", -1, false)) scr = S_BORROW; bx += w3 + 10; }
     if (btn(bx, by, w2, 38, "Back", -1, !retry) || (pressed & WPAD_BUTTON_B)) { scr = err_back; sfx_note(SFX_BACK); }
     if (code) { char cd[32]; snprintf(cd, sizeof cd, "Error AR-%d", code); text(F_SEMI, 11, cd, CX, y + ph + 16, LINEC, "mm"); }
     hint("A Select   B Back");
 }
+static bool title_started = false;
 #define FA(c, a) (((c) & 0xFFFFFF00u) | (u32)(a))
 static float ramp(int from, int len) { float t = (app_t - from) / (float)len; return t < 0 ? 0 : t > 1 ? 1 : t; }
 static float ease_out_back(float t) { const float c1 = 1.9f, c3 = c1 + 1; float u = t - 1; return 1 + c3 * u * u * u + c1 * u * u; }
-/* Before the title screen: connects and looks for a newer version. */
-static void s_check(void)
-{
-    spinner(CX, 219);
-    text(F_BOLD, 18, "Checking for updates", CX, 278, WHITE, "mm");
-    if (job_state == 2) {
-        if (jthr_live) { LWP_JoinThread(jthr, NULL); jthr_live = false; }
-        job_state = 0; scr = S_TITLE; app_t = 0;                    /* the title's opening runs from its start */
-    }
-}
 static void s_title(void)
 {
     /* opening: fade up from black (30 frames), then the logo pops out with a small overshoot, then the text fades in */
@@ -1217,12 +1199,15 @@ static void s_title(void)
     if (T_logo300) { if (sc > 0.02f) { float lw = T_logo300->w, lh = T_logo300->h; GRRLIB_DrawImg(floorf(X(CX - lw * sc / 2)), floorf(130 + lh / 2 - lh * sc / 2), T_logo300, 0, sc, sc, WHITE); } }
     else text(F_BLACK, 40, "Archiive", CX, 160, WHITE, "mm");
     text(F_BLACK, 18, "Browse Internet Archive on your Wii!", CX, 232, FA(MUTED, al), "mm");
-    rrect(CX - 70, 290, 140, 40, 20, FA(hit(CX - 70, 290, 140, 40) ? PANEL2 : PANEL, al)); text(F_BOLD, 16, "Press A", CX, 310, FA(WHITE, al), "mm");
-    if (click(CX - 70, 290, 140, 40) || (pressed & (WPAD_BUTTON_A | WPAD_BUTTON_B | WPAD_BUTTON_1 | WPAD_BUTTON_2 | WPAD_BUTTON_PLUS))) {
-        sfx_note(SFX_PAGE);
-        if (job_kind == J_NET && job_rc) { show_error(job_rc, J_NET, S_TITLE); return; }     /* no connection at start-up */
-        thumbs_start(); scr = have_newer ? S_UPDATE : S_HOME;
-    }
+    if (!title_started) {
+        rrect(CX - 70, 290, 140, 40, 20, FA(hit(CX - 70, 290, 140, 40) ? PANEL2 : PANEL, al)); text(F_BOLD, 16, "Press A", CX, 310, FA(WHITE, al), "mm");
+        if (click(CX - 70, 290, 140, 40) || (pressed & (WPAD_BUTTON_A | WPAD_BUTTON_B | WPAD_BUTTON_1 | WPAD_BUTTON_2 | WPAD_BUTTON_PLUS))) { title_started = true; job_start(J_NET); sfx_note(SFX_PAGE); }
+    } else if (job_state == 2 && job_kind == J_NET) {
+        if (jthr_live) { LWP_JoinThread(jthr, NULL); jthr_live = false; }
+        job_state = 0; title_started = false;
+        if (job_rc) { show_error(job_rc, J_NET, S_TITLE); return; }
+        thumbs_start(); scr = S_HOME; sfx_note(SFX_PAGE);
+    } else text(F_SEMI, 14, "Connecting...", CX, 310, FA(MUTED, al), "mm");
     text(F_SEMI, 11, "Music: \"Cipher\" Kevin MacLeod (incompetech.com)", CX, 380, FA(MUTED, al), "mm");
     text(F_SEMI, 11, "Licensed under Creative Commons: By Attribution 4.0", CX, 396, FA(MUTED, al), "mm");
     text(F_SEMI, 11, "https://creativecommons.org/licenses/by/4.0/", CX, 411, FA(MUTED, al), "mm");
@@ -1588,42 +1573,6 @@ static void s_loading(void)
     if (xfer && !cancelled) { float w = btn_w("Cancel", false); if (btn(CX - w / 2, cy + 150, w, 38, "Cancel", -1, false) || (pressed & WPAD_BUTTON_B)) { cancelled = true; net_cancel = 1; } }
     hint(xfer ? "B Cancel" : "Working");
     if (job_state == 2) job_finish();
-}
-
-/* ------------------------------------------------------------------ updating the app */
-static void s_update(void)
-{
-    header(false, NULL);
-    bool busy = job_kind == J_SELF && job_state != 0;
-    if (busy && job_state == 2) {                                   /* finished */
-        if (jthr_live) { LWP_JoinThread(jthr, NULL); jthr_live = false; }
-        job_state = 0; busy = false;
-        if (!job_rc) self_done = true;
-        else if (cancelled) say("Update stopped");
-        else say(job_rc <= -700 || job_rc == -401 ? job_err : "The update couldn't be downloaded");
-        sfx_note(SFX_PAGE);
-    }
-    float y = 110;
-    rrect_o(CX - 240, y, 480, 220, 14, 2, LINEC, PANEL);
-    icon_c(self_done ? I_OK : I_DOWN, CX, y + 46, 44, WHITE);
-    char t[60];
-    if (self_done) snprintf(t, sizeof t, "Updated to %s", newer.version);
-    else if (busy) snprintf(t, sizeof t, "%s", cancelled ? "Stopping..." : self_phase == 3 ? "Unpacking..." : self_phase == 2 ? "Checking the download..." : "Downloading...");
-    else snprintf(t, sizeof t, "Version %s is out", newer.version);
-    text(F_BLACK, 22, t, CX, y + 100, WHITE, "mm");
-    if (self_done) {
-        if (btn(CX - 90, y + 150, 180, 38, "Exit", -1, false)) running = false;
-        hint("A Select");
-    } else if (busy) {
-        float frac = self_total > 0 ? (float)self_got / self_total : 0; if (frac > 1) frac = 1;
-        rrect(CX - 160, y + 128, 320, 10, 5, BGC); rrect(CX - 160, y + 128, fmaxf(10, 320 * frac), 10, 5, WHITE);
-        if (self_phase == 1 && !cancelled && (btn(CX - 60, y + 158, 120, 38, "Cancel", -1, false) || (pressed & WPAD_BUTTON_B))) { cancelled = true; net_cancel = 1; }
-        hint(self_phase == 1 ? "B Cancel" : "Working");
-    } else {
-        if (btn(CX - 190, y + 150, 180, 38, "Update", -1, false)) { self_phase = 1; self_got = self_total = 0; job_start(J_SELF); sfx_note(SFX_PAGE); return; }
-        if (btn(CX + 10, y + 150, 180, 38, "Not now", -1, false) || (pressed & WPAD_BUTTON_B)) { have_newer = false; scr = S_HOME; sfx_note(SFX_BACK); }
-        hint("A Select   B Not now");
-    }
 }
 
 /* ------------------------------------------------------------------ player, video, image */
@@ -2052,11 +2001,9 @@ int main(int argc, char **argv)
     IC[I_FLOPPY] = ld(ph_floppy_disk_png); IC[I_GUITAR] = ld(ph_guitar_png); IC[I_DB] = ld(ph_database_png); IC[I_FOLDERS] = ld(ph_folders_png); IC[I_BROWSER] = ld(ph_browser_png); IC[I_MORE] = ld(ph_dots_three_circle_png); IC[I_DESKTOP] = ld(ph_desktop_png); IC[I_DISC] = ld(ph_disc_png); IC[I_JOY] = ld(ph_joystick_png);
     IC[I_WAVE] = ld(ph_waveform_png); IC[I_TVS] = ld(ph_television_simple_png); IC[I_CAMERA] = ld(ph_camera_png); IC[I_BOOKS] = ld(ph_books_png); IC[I_RADIO] = ld(ph_radio_png); IC[I_VINYL] = ld(ph_vinyl_record_png); IC[I_CASSETTE] = ld(ph_cassette_tape_png); IC[I_MICST] = ld(ph_microphone_stage_png); IC[I_HEAD] = ld(ph_headphones_png); IC[I_FEATHER] = ld(ph_feather_png); IC[I_NEWS] = ld(ph_newspaper_png); IC[I_CHALK] = ld(ph_chalkboard_teacher_png); IC[I_TRANS] = ld(ph_translate_png); IC[I_CHURCH] = ld(ph_church_png); IC[I_FIRE] = ld(ph_fire_png); IC[I_ALL] = ld(ph_squares_four_png); IC[I_SLATE] = ld(ph_film_slate_png); IC[I_REEL] = ld(ph_film_reel_png); IC[I_SMILEY] = ld(ph_smiley_png); IC[I_GRAD] = ld(ph_graduation_cap_png); IC[I_BALL] = ld(ph_basketball_png); IC[I_PALETTE] = ld(ph_palette_png); IC[I_GAME] = ld(ph_game_controller_png); IC[I_ROCKET] = ld(ph_rocket_png); IC[I_APERT] = ld(ph_aperture_png); IC[I_FLAG] = ld(ph_flag_png); IC[I_BKMARK] = ld(ph_book_bookmark_png); IC[I_BANK] = ld(ph_bank_png); IC[I_NEWSCL] = ld(ph_newspaper_clipping_png); IC[I_WRENCH] = ld(ph_wrench_png); IC[I_GLOBE] = ld(ph_globe_hemisphere_west_png); IC[I_LEAF] = ld(ph_leaf_png); IC[I_ARTICLE] = ld(ph_article_png); IC[I_SUN] = ld(ph_sun_png); IC[I_MOON] = ld(ph_moon_png);
     LOG("start sd=%d", sd);
-    job_start(J_NET);
     while (running) {
         read_input(); kbd_apply();
         if (ntc > MAXT - 40) tcache_purge();
-        if (job_kind == J_SELF && job_state == 1) pressed &= ~WPAD_BUTTON_HOME;
         if (pressed & WPAD_BUTTON_HOME) { if (menu_open && !exit_confirm) menu_open = false; else { menu_open = true; exit_confirm = false; } }
         apply_theme();
         screen_fill(BGC);
@@ -2064,11 +2011,11 @@ int main(int argc, char **argv)
         if (modal) { clickA = false; pressed = 0; }
         bg_music();
         switch (scr) {
-        case S_CHECK: s_check(); break; case S_TITLE: s_title(); break; case S_HOME: s_home(); break; case S_KEYB: s_keyb(); break; case S_RESULTS: s_results(); break;
+        case S_TITLE: s_title(); break; case S_HOME: s_home(); break; case S_KEYB: s_keyb(); break; case S_RESULTS: s_results(); break;
         case S_ITEM: s_item(); break; case S_FILES: s_files(); break; case S_LOADING: s_loading(); break; case S_PLAYER: s_player(); break;
         case S_VIDEO: s_video(); break; case S_IMAGE: s_image(); break; case S_BORROW: s_borrow(); break; case S_REVIEWS: s_reviews(); break;
         case S_RWRITE: s_rwrite(); break; case S_DOWNLOADS: s_downloads(); break; case S_SETTINGS: s_settings(); break; case S_ACCOUNT: s_account(); break;
-        case S_EDIT: s_edit(); break; case S_UPDATE: s_update(); break; case S_CATS: s_cats(); break; case S_MORE: s_more(); break; case S_WAYBACK: s_wayback(); break; case S_FOLDER: s_folder(); break; case S_FIT: s_fit(); break; case S_UPPICK: s_uppick(); break; case S_UPFORM: s_upform(); break; case S_CONFIRM: s_confirm(); break; case S_DONE: s_done(); break; case S_ERROR: s_error(); break;
+        case S_EDIT: s_edit(); break; case S_CATS: s_cats(); break; case S_MORE: s_more(); break; case S_WAYBACK: s_wayback(); break; case S_FOLDER: s_folder(); break; case S_FIT: s_fit(); break; case S_UPPICK: s_uppick(); break; case S_UPFORM: s_upform(); break; case S_CONFIRM: s_confirm(); break; case S_DONE: s_done(); break; case S_ERROR: s_error(); break;
         }
         if (modal) { reg_base[reg_cur] = reg_n[reg_cur]; clickA = saveA; pressed = saveP & ~WPAD_BUTTON_HOME; overlay(); if ((pressed & WPAD_BUTTON_B)) { if (exit_confirm) exit_confirm = false; else menu_open = false; } }
         if (sfx_kind >= 0 && set_clicks) sfx_play(sfx_kind);
@@ -2085,7 +2032,6 @@ int main(int argc, char **argv)
         GRRLIB_Render();
     }
     net_cancel = 1; audio_music_stop(); if (vid) video_close(vid);
-    if (job_kind == J_SELF && jthr_live) { LWP_JoinThread(jthr, NULL); jthr_live = false; }     /* power or reset: let the update stop cleanly */
     /* KEYBOARD_Deinit is not called: it waits for the keyboard thread, which sits in a blocking USB read until a key is pressed. */
     GRRLIB_Exit();
     SYS_ResetSystem(exit_kind ? SYS_POWEROFF : SYS_RETURNTOMENU, 0, 0);
