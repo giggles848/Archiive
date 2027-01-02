@@ -21,6 +21,7 @@ static int has_chunked(const char *l) { for (; *l && *l != 13; l++) if (!strncas
 #include "mbedtls/error.h"
 #include "mbedtls/platform_time.h"
 #include "net.h"
+#include "store.h"
 
 extern const unsigned char cacert_pem[];
 extern const unsigned int cacert_pem_len;
@@ -278,12 +279,15 @@ int http_do(HttpReq *q)     /* one transfer at a time: the picture thread and th
 }
 static int http_do_inner(HttpReq *q)
 {
-    char url[1024]; snprintf(url, sizeof url, "%s", q->url);
+    /* GitHub sends release downloads through a signed address close to 1000 characters long, and its reply header is
+       close to 6 KB. These buffers are static because http_do allows one transfer at a time. */
+    static char url[2048], path[1900], loc[2048], req[2600], hdr[16384];
+    snprintf(url, sizeof url, "%s", q->url);
     char err0[4]; char *err = q->err ? q->err : err0; size_t errlen = q->err ? q->errlen : sizeof err0;
     if (q->out) *q->out = NULL; if (q->outlen) *q->outlen = 0; q->status = 0;
-    char first_host[128]; int first_port = 0; { bool t0; char p0[8]; char tmp0[900]; if (parse_url(url, &t0, first_host, sizeof first_host, &first_port, tmp0, sizeof tmp0)) first_host[0] = 0; (void)p0; }
+    char first_host[128]; int first_port = 0; { bool t0; char p0[8]; char tmp0[1900]; if (parse_url(url, &t0, first_host, sizeof first_host, &first_port, tmp0, sizeof tmp0)) first_host[0] = 0; (void)p0; }
     for (int hop = 0; hop < 6; hop++) {
-        bool tls; char host[128], path[900]; int port;
+        bool tls; char host[128]; int port;
         if (parse_url(url, &tls, host, sizeof host, &port, path, sizeof path)) { snprintf(err, errlen, "Bad address"); return -102; }
         bool same_host = tls && port == first_port && !strcasecmp(host, first_host);     /* the login header goes only to the first host, same port, and only over TLS (curl CVE-2018-1000007, CVE-2022-27776) */
         bool has_body = q->body_path || q->body_len;
@@ -295,8 +299,7 @@ static int http_do_inner(HttpReq *q)
         Conn *c = calloc(1, sizeof *c); if (!c) { if (bf) fclose(bf); snprintf(err, errlen, "Out of memory"); return -601; }
         int rc = conn_open(c, host, port, tls, err, errlen);
         if (rc) { open_failed = true; free(c); if (bf) fclose(bf); return rc; }
-        char req[2600];
-        int rl = snprintf(req, sizeof req, "%s %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: Archiive/0.3 (Nintendo Wii homebrew)\r\nAccept: */*\r\nAccept-Encoding: identity\r\nConnection: close\r\n",
+        int rl = snprintf(req, sizeof req, "%s %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: Archiive/" APP_VERSION " (Nintendo Wii homebrew)\r\nAccept: */*\r\nAccept-Encoding: identity\r\nConnection: close\r\n",
                           q->method ? q->method : "GET", path, host);
         if (q->auth && same_host) rl += snprintf(req + rl, sizeof req - rl, "Authorization: %s\r\n", q->auth);
         if (q->extra_hdrs && same_host) rl += snprintf(req + rl, sizeof req - rl, "%s", q->extra_hdrs);
@@ -317,7 +320,7 @@ static int http_do_inner(HttpReq *q)
                 if (bad) { snprintf(err, errlen, "The upload was interrupted"); conn_close(c); free(c); return -404; }
             } else if (q->body_len && conn_write(c, (const char *)q->body, q->body_len)) { snprintf(err, errlen, "Send failed"); conn_close(c); free(c); return -102; }
         }
-        char hdr[4096]; int hn = 0, st = 0;
+        int hn = 0, st = 0;
         while (hn < (int)sizeof hdr - 1) {
             int b = rd_byte(c); if (b < 0) { snprintf(err, errlen, b == -2 ? "Timed out waiting for Internet Archive" : "Connection closed early"); conn_close(c); free(c); return b == -2 ? -103 : -102; }
             hdr[hn++] = (char)b; if (hn >= 4 && !memcmp(hdr + hn - 4, "\r\n\r\n", 4)) break;
@@ -326,7 +329,7 @@ static int http_do_inner(HttpReq *q)
         if (hn < 4 || memcmp(hdr + hn - 4, "\r\n\r\n", 4)) { snprintf(err, errlen, "The answer's header was too long"); conn_close(c); free(c); return -102; }
         if (sscanf(hdr, "HTTP/%*d.%*d %d", &st) != 1) { snprintf(err, errlen, "Not an HTTP answer"); conn_close(c); free(c); return -102; }
         q->status = st;
-        long long clen = -1; bool chunked = false; char loc[1024] = "";
+        long long clen = -1; bool chunked = false; loc[0] = 0;
         for (char *l = strstr(hdr, "\r\n"); l; l = strstr(l + 2, "\r\n")) {
             char *ln = l + 2;
             if (!strncasecmp(ln, "Content-Length:", 15)) { clen = strtoll(ln + 15, NULL, 10); if (clen < 0) clen = -1; }   /* long is 32 bits here: atol stops at 2 GiB */
@@ -335,7 +338,7 @@ static int http_do_inner(HttpReq *q)
         }
         if (st >= 300 && st < 400 && loc[0] && !has_body) {
             conn_close(c); free(c);
-            if (loc[0] == '/') { char b[1024]; snprintf(b, sizeof b, "%s://%s%s", tls ? "https" : "http", host, loc); snprintf(url, sizeof url, "%s", b); }
+            if (loc[0] == '/') { static char b[2048]; snprintf(b, sizeof b, "%s://%s%s", tls ? "https" : "http", host, loc); snprintf(url, sizeof url, "%s", b); }
             else snprintf(url, sizeof url, "%s", loc);
             continue;
         }
